@@ -30,11 +30,19 @@ Project is a git repo (branch `main`), pushed to **https://github.com/emirselek/
     DirectInput now names the wheel "Logitech G HUB G29..."). vJoy needs a reboot to read its
     OEMData, but FH4 does not need that (vJoy's GameInput declaration is already live).
 - **How FH4 uses the stack** (from the user's CustomWheelProfile_1 in
-  `InputTranslationManager_Profiles.Profiles`): FH4 sees BOTH devices as wheels. The profile
-  declares **vJoy as the primary steering device** (PrimaryDeviceVidPid=0x1234:BEAD) but binds
-  103 controls to the native G29 spoof (0x046D:C24F); steering action = vJoy X primary, wheel X
-  secondary. => **the bridge (wheel -> vJoy feeder) is load-bearing — do not remove it** while
-  this profile is in use.
+  `InputTranslationManager_Profiles.Profiles`): FH4 sees BOTH devices as wheels. The profile binds
+  103 controls to the native G29 spoof (0x046D:C24F). Originally steering = vJoy X primary, wheel X
+  secondary (bridge load-bearing). **SUPERSEDED 2026-12-25 by the vJoy strip below** — steering is
+  now native-wheel-primary; the bridge/vJoy feeder is no longer load-bearing for steering.
+- **vJoy STRIPPED (2026-12-25, post-session-5 — UNTESTED in FH4, revert path ready):** user's gut
+  said vJoy isn't required; analysis confirmed it (vJoy = 1 steering binding + primary/FFB marker;
+  native wheel = 103 controls + healthy steering axis). Strip = (1) edited the FH4 profile so the
+  native wheel (74302031) is PrimaryDeviceVidPid + primary steering axis (IsPrimary=1), vJoy
+  (305446573) demoted; (2) vJoy service stopped+Disabled (note: `Stop-Service` is rejected by vJoy
+  with error 1052 — had to disable via an elevated run; vJoy HID node now shows `Error`); (3) bridge
+  auto-start shortcut removed. Wheel unchanged (fw-v250, OEMData 0x40). **Revert:** `revert-vjoy\
+  restore-vjoy.bat` (restores profile .bak + re-enables vJoy + auto-start). See `revert-vjoy\README.md`.
+  FH4 profile is Steam-cloud-synced (edit made local-newer so Steam uploads it; revert restores .bak).
 - **SOLUTION = single app `bridge\WheelBridgeGUI.exe`**: auto-detects the wheel by Product GUID,
   reads steering (0–65535), maps to vJoy Device 1 X (0–32767, ÷2), relays every 5 ms. GUI shows
   live wheel X -> vJoy X, WheelCheck/iRacing-style **Deadzone + Smoothing** filters (live-tunable),

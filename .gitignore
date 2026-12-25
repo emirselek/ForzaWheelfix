@@ -22,6 +22,11 @@ Arduino-FFB-wheel/brWheel_my/wirings/
 # Local backups created during development.
 *.bak
 
+# revert-vjoy local machine state (backups of THIS machine's FH4 profile + registry exports).
+# The strip/restore scripts + README are kept; the data backups are not shipped.
+revert-vjoy/*.reg
+revert-vjoy/*.txt
+
 # OS / editor noise.
 Thumbs.db
 desktop.ini
