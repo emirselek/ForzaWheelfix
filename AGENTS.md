@@ -51,6 +51,12 @@ Project is a git repo (branch `main`), pushed to **https://github.com/emirselek/
 - **Reliability (added this session):** the bridge now retries **indefinitely** until the wheel
   appears (it used to give up after 15 s — a boot-time failure mode); and it **auto-starts at
   login** via a Startup-folder shortcut (`WheelBridge.lnk`), so FH4 always has its vJoy feeder.
+- **Pedals FIXED (2026-12-25):** pedals are now wired, but the flashed spoof firmware zeroed them
+  (`-DUSE_NO_PEDALS`, added 12-23 when no pedal set was wired -> floating-pin garbage). Built +
+  flashed a new variant **`spoof-pedals`** = same G29 VID/PID + joystick usage but pedals ENABLED
+  (no `-DUSE_NO_PEDALS`; 25748 bytes vs 25650). User confirmed pedals respond. Added to
+  `wheel.ps1` variant map -> `build\fw-spoof-pedals` (build/ gitignored; rebuild via arduino-cli
+  `--build-property build.vid=0x046D build.pid=0xC24F`, no -DUSE_NO_PEDALS, if ever needed).
 - FFB self-centering: STILL OPEN (ConstantForce E_INVALIDARG). Off by default; needs a separate
   tested fix. Wheel exposes native Spring (242) / Damper (243) PID effects.
 - Reboot survival: STILL OPEN. Cold-boot HID miss is real (Arduino is not power-cycled on a

@@ -121,6 +121,7 @@ switch ($Command.ToLower()) {
             "gamepad-nopedals"  = "fw-gamepad-nopedals"
             "joystick-nopedals" = "fw-joystick-nopedals"
             "spoof"             = "fw-spoof"   # joystick usage + zeroed pedals + G29 VID/PID identity
+            "spoof-pedals"      = "fw-spoof-pedals"  # G29 spoof + joystick usage + PEDALS ENABLED (no -DUSE_NO_PEDALS)
             "spoof-reattach"    = "fw-spoof-reattach"  # spoof + boot-time USB re-attach (cold-boot HID fix)
             "sweep"             = "fw-sweep"   # test build: steering axis auto-sweeps (for remote bind detection)
         }
