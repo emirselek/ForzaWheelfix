@@ -6,6 +6,13 @@ Read this first. Deep details live in `SETUP-NOTES.md` (chronological log with a
 Make the Arduino FFB wheel (repo `Arduino-FFB-wheel\brWheel_my`, Arduino Leonardo) work in
 Forza / non-sim racing games. Sim racing games already work (real DirectInput FFB).
 
+## Version control (2026-12-25)
+Project is a git repo (branch `main`), pushed to **https://github.com/emirselek/ForzaWheelfix**
+(public). Remote `origin` set; `gh` CLI authenticated as emirselek (token in keyring). Lean repo
+(~39.5 MB, 662 files): firmware source vendored (nested `.git` dropped - see
+`Arduino-FFB-wheel/ATTRIBUTION.md`), and `gui/java` (JRE), `tools/arduino-cli.exe`, `build/`,
+`brWheel_my/wirings/` gitignored. Working mode = "update as we go": commit + push as work progresses.
+
 ## Current state (2026-12-25, session 5 — FH4 VERIFIED WORKING)
 - **FH4 VERIFIED: wheel detected + steering works** (user tested 2026-12-25 ~13:56, then asked
   to simplify + make reliable). This is the end-to-end proof the mission needed.
