@@ -1,0 +1,144 @@
+# AGENTS.md - ForzaWheelfix
+
+Read this first. Deep details live in `SETUP-NOTES.md` (chronological log with all measurements).
+
+## Mission
+Make the Arduino FFB wheel (repo `Arduino-FFB-wheel\brWheel_my`, Arduino Leonardo) work in
+Forza / non-sim racing games. Sim racing games already work (real DirectInput FFB).
+
+## Current state (2026-12-25, session 5 — FH4 VERIFIED WORKING)
+- **FH4 VERIFIED: wheel detected + steering works** (user tested 2026-12-25 ~13:56, then asked
+  to simplify + make reliable). This is the end-to-end proof the mission needed.
+- Wheel connected via USB, firmware `fw-v250`, VID_046D/PID_C24F (G29 identity spoof build).
+- ROOT CAUSE (confirmed): FH4/Forza ignore a device unless it presents as a **wheel** at the
+  Windows joystick level. The decisive bit is **0x40 (JOY_HWS_ISCARCTRL) in the device's OEMData
+  registry value**. A plain DirectInput joystick (no 0x40) is never seen as a wheel — that is why
+  the bare G29 VID/PID spoof failed earlier. Fix = apply the OEMData wheel-flag handshake.
+- **Handshake applied** (`emuwheel\registry\wheel_is_g29.reg`, imported to HKCU + HKLM):
+  - Wheel spoof `VID_046D&PID_C24F`: OEMName="Logitech G HUB G29 Driving Force Racing Wheel USB",
+    OEMData=`43 00 08 10 19 00 00 00` (0x40 flag + real G29 bytes).
+  - vJoy `VID_1234&PID_BEAD`: OEMData=`43 00 88 01 FE 00 00 00` (0x40 flag, EmuWheel's value).
+  - GameInput RacingWheel declarations populated for both (`spoof_gameinput.reg` + `vjoy.reg`).
+  - OEMData is read only at enumeration -> the wheel picked it up on a USB replug (verified:
+    DirectInput now names the wheel "Logitech G HUB G29..."). vJoy needs a reboot to read its
+    OEMData, but FH4 does not need that (vJoy's GameInput declaration is already live).
+- **How FH4 uses the stack** (from the user's CustomWheelProfile_1 in
+  `InputTranslationManager_Profiles.Profiles`): FH4 sees BOTH devices as wheels. The profile
+  declares **vJoy as the primary steering device** (PrimaryDeviceVidPid=0x1234:BEAD) but binds
+  103 controls to the native G29 spoof (0x046D:C24F); steering action = vJoy X primary, wheel X
+  secondary. => **the bridge (wheel -> vJoy feeder) is load-bearing — do not remove it** while
+  this profile is in use.
+- **SOLUTION = single app `bridge\WheelBridgeGUI.exe`**: auto-detects the wheel by Product GUID,
+  reads steering (0–65535), maps to vJoy Device 1 X (0–32767, ÷2), relays every 5 ms. GUI shows
+  live wheel X -> vJoy X, WheelCheck/iRacing-style **Deadzone + Smoothing** filters (live-tunable),
+  Start/Stop, FFB self-centering toggle (off by default).
+  VERIFIED: steering relay PASS; GUI smoke test PASS; **FH4 in-game steering PASS**.
+- **Reliability (added this session):** the bridge now retries **indefinitely** until the wheel
+  appears (it used to give up after 15 s — a boot-time failure mode); and it **auto-starts at
+  login** via a Startup-folder shortcut (`WheelBridge.lnk`), so FH4 always has its vJoy feeder.
+- FFB self-centering: STILL OPEN (ConstantForce E_INVALIDARG). Off by default; needs a separate
+  tested fix. Wheel exposes native Spring (242) / Damper (243) PID effects.
+- Reboot survival: STILL OPEN. Cold-boot HID miss is real (Arduino is not power-cycled on a
+  VBUS-held restart). This is the weakest link — see Next step 1.
+- Cleanup (this session): deleted failed re-enumeration experiment scripts + logs, stale
+  `flash-gamepad` staging dir, dead EmuWheel/Hush/Configurator binaries (kept `emuwheel\registry\`
+  + the SharpDX/vJoy DLLs that `tools\*.ps1` load), killed two stale Java `wheel_control` GUIs.
+
+## Next steps (in priority order)
+1. **Cold-boot HID miss — the weakest reliability link.** After a restart the wheel often
+   enumerates SERIAL-ONLY (HID MI_02 missing). Programmatic PnP restarts are BLOCKED this
+   session (pnputil exit 3010 "reboot needed"; Disable-PnpDevice "Generic failure") — verified.
+   The only 100% reliable fix observed = a physical USB replug. Options to decide/test on the
+   next reboot: (a) register the elevated startup task `tools\_elevated-setup.ps1` (one UAC)
+   which runs `fix-wheel-hid.ps1` at boot — but its pnputil restart may not actually work;
+   (b) a DTR reset over the wheel's COM port as a "software replug" (COM is now free since the
+   stale Java GUIs were killed); (c) accept a manual replug after each reboot. NOT yet resolved.
+2. **Fix FFB self-centering** (spring/damper + vibration): ConstantForce threw E_INVALIDARG.
+   Revisit effect creation/parameters (or native PID Spring/Damper). Separate tested step.
+3. **(Optional) native-only simplification:** FH4 also sees the wheel directly as a G29. If the
+   user rebinds steering to the native wheel in-game, the bridge/vJoy could become optional.
+   NOT done — the current vJoy-primary profile works; don't fix what isn't broken.
+
+## Shipped artifact (2026-12-25)
+- **`WheelBridge.bat`** (root, double-click) -> `bridge\WheelBridgeGUI.exe`. Steering relay +
+  Deadzone/Smoothing filters. Also **auto-starts at login** (Startup-folder `WheelBridge.lnk`).
+- `bridge\` = self-contained: WheelBridgeGUI.exe (+ `WheelBridgeGUI.exe.bak` = pre-retry-fix
+  build) + WheelBridge.exe (console fallback) + SharpDX.dll, SharpDX.DirectInput.dll,
+  vJoyInterfaceWrap.dll, vJoyInterface.dll + source (`WheelBridgeGUI.cs` / `.cs.bak`).
+- One-time setup (DONE, persistent across reboots): firmware G29 spoof flashed; registry
+  handshake imported to HKCU+HKLM (`emuwheel\registry\wheel_is_g29.reg`, `spoof_gameinput.reg`,
+  `vjoy.reg`). FH4's custom wheel profile is saved in Steam userdata (persists).
+- NOT yet shipped (deferred): FFB self-centering, automatic cold-boot HID resilience.
+
+## Future goal: double-click installer + GitHub release (user, 2026-12-25)
+User wants the whole thing packaged so friends can set it up with a double-click installer,
+hosted on GitHub. **DECIDED: the repo must be FULLY SELF-CONTAINED — ship everything required
+inside it; no external downloads at setup time.** Friend double-clicks one `Setup.exe`.
+**DECIDED (installer form): a classic Windows install WIZARD .exe (Inno Setup recommended), NOT a
+batch script — user wants it to feel like a normal app install ("otherwise it will feel sketchy").**
+Inno Setup is free, scriptable, produces a Next-Next-Finish `Setup.exe`, bundles everything into one
+file, declares UAC (single elevate prompt), creates Start-Menu + Startup shortcuts + an uninstaller.
+Caveat to flag: an UNSIGNED installer trips Windows SmartScreen ("unknown publisher" -> friends must
+click "More info > Run anyway"); removing that needs a paid code-signing cert. For a GitHub hobby
+release, accept the SmartScreen click-through OR sign it — user's call.
+Pieces ALREADY in place: registry handshake `.reg` files (`emuwheel\registry\`), self-contained
+bridge (`bridge\` exe + 4 DLLs), firmware G29-spoof build (`build\fw-spoof` + `wheel.ps1 flash`),
+vJoy 2.1.9 installed.
+TO BUNDLE for true one-click: vJoy installer (~1 MB), bridge exe + 4 DLLs, the `.reg` handshakes,
+the prebuilt firmware HEX, an `Install.bat` (UAC: install vJoy + Device-1 layout, import `.reg`s,
+copy bridge + Startup shortcut, optional HID-autofix task), friend-facing README, firmware source.
+OPEN WRINKLES + my recommendation (measured sizes):
+- vJoy Device-1 layout config (vJoyConf is an admin GUI — need a scriptable/seeded way).
+- Firmware flashing: arduino-cli route needs arduino-cli (43 MB) + AVR core (16.5 MB) even to
+  UPLOAD a prebuilt hex (FQBN resolution). avrdude.exe is only 525 KB; avr-gcc toolchain is 154 MB
+  (NOT needed — we ship a prebuilt HEX). **RECOMMENDATION: bundle the prebuilt HEX
+  (`build\fw-spoof\brWheel_my.ino.hex`, 72 KB) + a minimal AVRDude-based flasher script
+  (avrdude + Leonardo/CATERIN 1200-bps touch-reset config) = a few MB, fully self-contained,
+  no 43 MB cli / no core.** Keep the arduino-cli route only for re-building firmware from source.
+- Bundle: official vJoySetup-2.1.9.exe (~1 MB, fetch for the repo), bridge exe + 4 DLLs, the
+  `.reg` handshakes, HEX + flasher, `Install.bat` (UAC: install vJoy + Device-1 layout, import
+  `.reg`s, flash wheel, copy bridge + Startup shortcut, optional HID-autofix task), README, source.
+NOT started — aspirational, do when the user asks.
+
+## Tools (in `tools\`)
+- `axispeek.ps1 [-Seconds N] [-Filter text]` - live DirectInput axis/button peek (wheel + any
+  controller). Also identifies the sweep firmware (steering axis moving by itself).
+- `vjoycaps.ps1` - reports vJoy axes/buttons/POV/FFB effects via DirectInput.
+- `fix-wheel-hid.ps1 [-Force]` - self-healing HID check: restarts the wheel device node when
+  the HID interface is missing/bad (needs admin; logs to `build\hid-autofix.log`).
+- `fix-wheel-hid.cmd` - wrapper for the scheduled task.
+- `_elevated-setup.ps1` - one-time elevated setup: registers the startup task + live test.
+- `arduino-cli.exe` - firmware build/upload toolchain (AVR core + libs already installed).
+
+## Rules and gotchas (learned the hard way)
+- NEVER trust COM port numbers across reboots (observed COM5->7->8->7). Always run
+  `powershell -ExecutionPolicy Bypass -File wheel.ps1 find` to detect the wheel.
+- The wheel is identified by answering "V" with `fw-vXXX` (115200 8N1, DtrEnable=true).
+- The wheel GUI (`wheel_control.exe`, launched by `Wheel-GUI.bat` -> `wheel.ps1 gui`) holds
+  the COM port. `wheel.ps1 flash` closes it automatically. Relaunch with `wheel.ps1 gui`.
+- The G29 spoof makes the device enumerate under VID_046D&PID_C24F; Windows may keep ghost
+  ("Unknown" status) nodes. Only PresentOnly nodes matter.
+- `arduino-cli upload` may exit 1 even when avrdude verified the flash (post-flash port
+  reopen trips over the re-attach firmware). Check the avrdude "verified" line, not the code.
+- `vJoyConfig.exe` silently no-ops without admin. vJoy layout changes need admin vJoyConf.
+- `pnputil /restart-device`, Disable/Enable-PnpDevice, scheduled-task registration: all need
+  admin. This shell is NOT admin. UAC prompts are visible to the user (they canceled once).
+- DirectInput scripting uses the SharpDX DLLs bundled in `emuwheel\` (`Add-Type -Path`).
+  This SharpDX version: `DeviceEnumerationFlags` (not DeviceAttachFlags), `Joystick($di,$guid)`
+  constructor, `DeviceObjectInstance.ObjectType` is a Guid field (use `.Aspect` to classify).
+- EmuWheel Configurator binding requires REAL axis movement (>=5% of range) - that's why the
+  `sweep` firmware variant exists (`USE_AXIS_SWEEP`, steering auto-sweeps; flash via
+  `wheel.ps1 flash sweep`, then back to `spoof-reattach` after binding).
+- Firmware variants: `wheel.ps1 flash <variant>`: joystick | gamepad | gamepad-nopedals |
+  joystick-nopedals | spoof | spoof-reattach | sweep. Builds live in `build\fw-*`.
+- Firmware source options live in `Arduino-FFB-wheel\brWheel_my\USBDesc.h`
+  (NOT Config.h - Config.h has function definitions and breaks HID.cpp linking).
+- Reflashing the same FIRMWARE_VERSION (0xFA=250) preserves EEPROM calibration.
+- If USB gets wedged: the CATERIN bootloader runs ~8 s at every power-up, so recovery is
+  always possible; or replug the USB cable.
+
+## User context
+- User speaks English (some messages terse/typos: "Visu" = wheel_control GUI).
+- Wheel: Arduino Leonardo (original VID 2341:8036), quadrature encoder, EEPROM on.
+- No pedal set wired -> USE_NO_PEDALS in builds.
+- FH4 = Steam edition. User is the bench; ask them to turn/press things when needed.

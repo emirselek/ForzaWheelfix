@@ -1,0 +1,27 @@
+# === ForzaWheelfix repo .gitignore ===
+# Goal: lean, self-contained repo. Exclude huge binaries / generated artifacts
+# that are NOT needed to version or (later) ship to friends.
+
+# Bundled Java runtime for the legacy wheel_control GUI (~186 MB).
+# The Java GUI is superseded by bridge\WheelBridgeGUI.exe; the JRE is not shipped.
+gui/java/
+
+# Large downloadable firmware toolchain (arduino-cli ~42 MB + its license).
+# Friends flash via the bundled prebuilt HEX + minimal flasher, not arduino-cli.
+tools/arduino-cli.exe
+tools/LICENSE.txt
+
+# Build outputs / logs / transient state (generated; rebuildable from source).
+build/
+*.log
+
+# Upstream firmware wiring-diagram images (~40 MB of PNGs in brWheel_my/wirings/).
+# Not source; friends view them on the upstream repo (ranenbg/Arduino-FFB-wheel).
+Arduino-FFB-wheel/brWheel_my/wirings/
+
+# Local backups created during development.
+*.bak
+
+# OS / editor noise.
+Thumbs.db
+desktop.ini
