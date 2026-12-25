@@ -299,3 +299,34 @@ written 13:56:50), the user's CustomWheelProfile_1:
   Decide between the startup task (tools\_elevated-setup.ps1, one UAC; its pnputil restart may not
   work), a DTR-reset "software replug" (COM now free), or a manual replug.
 - FFB self-centering: ConstantForce E_INVALIDARG; separate tested step (native Spring 242/Damper 243).
+
+## Session 5 (2026-12-25) - vJoy stripped (native-wheel steering) + pedals fixed
+
+### vJoy strip (native-wheel-primary steering)
+- User's gut: vJoy not required. Analysis confirmed: in CustomWheelProfile_1, vJoy (0x1234:BEAD)
+  is referenced only 3x (PrimaryDeviceVidPid, FFBDeviceVidPid, 1 steering binding); the native
+  wheel (0x046D:C24F) carries 103 bindings + a healthy steering axis. So vJoy was load-bearing
+  only for the "primary steering" marker, not functionally unique.
+- Strip (reversible, backups in revert-vjoy\):
+  1. FH4 profile edited (InputTranslationManager_Profiles.Profiles): native wheel made
+     PrimaryDeviceVidPid + FFBDeviceVidPid; wheel steering axis IsPrimary 0->1, vJoy steering
+     IsPrimary 1->0. XML re-validated (20 profiles intact). Profile backed up (.bak) + cloud cache.
+  2. vJoy service stopped + Disabled. NOTE: Stop-Service is REJECTED by vJoy (error 1052); had to
+     disable via an elevated (UAC) run. vJoy HID node now shows Status=Error (non-functional).
+  3. Bridge auto-start shortcut (Startup\WheelBridge.lnk) removed.
+- Steam cloud: profile is cloud-synced (remotecache.vdf sha/size); local edit made newer so Steam
+  uploads it on launch. Revert = revert-vjoy\restore-vjoy.bat (restores profile .bak + re-enables
+  vJoy + auto-start). UNTESTED in FH4 at commit time; user to validate.
+
+### Pedals fixed
+- Problem: pedals wired but not responding. Cause: flashed spoof firmware was built with
+  -DUSE_NO_PEDALS (added 12-23 when no pedal set was wired; zeroing block forces accel/brake/
+  clutch/hbrake to 0 every cycle). So pedals never reached DirectInput (Sliders/axes read 0).
+- Fix: built new variant spoof-pedals = same G29 spoof (build.vid=0x046D, build.pid=0xC24F via
+  platform.txt build.usb_flags -> -DUSB_VID/-DUSB_PID) + joystick usage, but WITHOUT
+  -DUSE_NO_PEDALS. Compiled 25748 bytes (vs 25650 nopedals) -> build\fw-spoof-pedals.
+- Flashed via wheel.ps1 flash spoof-pedals (added to variant map). CATERIN programmer, Flash OK,
+  wheel re-enumerated COM7 fw-v250. GUI (javaw PID 9104) auto-closed to free COM.
+- User confirmed: pedals respond ("it is fixed").
+- Note: a prior AI agent had "changed something" re: pedals (unclear what); source was git-clean
+  so built fresh from committed source. EEPROM calibration preserved across same-version reflash.

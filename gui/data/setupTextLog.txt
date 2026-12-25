@@ -1,6 +1,6 @@
 Wheel control v2.6.6 configuration initialized
 Resolution: 1440x800
-HID device: BRWheel Joystick
+HID device: Logitech G HUB G29 Driving Force Racing Wheel USB
 COM7: loaded from txt
 Axis colors: loaded from txt
 Firmware settings detected
