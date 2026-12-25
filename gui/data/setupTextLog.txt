@@ -1,0 +1,12 @@
+Wheel control v2.6.6 configuration initialized
+Resolution: 1440x800
+HID device: BRWheel Joystick
+COM7: loaded from txt
+Axis colors: loaded from txt
+Firmware settings detected
+900 200 0 0 65 60 50 50 200 200 120 128 1 800 4000 4
+HEX version: fw-v250
+Manual calibration for pedals enabled
+591 816 576 761 920 1023 568 797
+Using EEPROM to load/save settings
+Configuration done

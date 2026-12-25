@@ -1,0 +1,26 @@
+Windows Registry Editor Version 5.00
+
+; ============================================================
+;  FH4 "wheel handshake": OEMData first byte needs 0x40 flag
+;  (JOY_HWS_ISCARCTRL) or the game ignores the device.
+;  Verified by community: EmuWheel discord, JoystickGremlin #471,
+;  LeadMagnet's multi-USB Steam guide.
+; ============================================================
+
+; --- vJoy Device 1: make FH4 see it as a wheel (EmuWheel value) ---
+[HKEY_CURRENT_USER\System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM\VID_1234&PID_BEAD]
+"OEMName"="vJoy Device"
+"OEMData"=hex:43,00,88,01,fe,00,00,00
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM\VID_1234&PID_BEAD]
+"OEMName"="vJoy Device"
+"OEMData"=hex:43,00,88,01,fe,00,00,00
+
+; --- BRWheel spoof (VID_046D&PID_C24F): dress it as a real G29 ---
+[HKEY_CURRENT_USER\System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM\VID_046D&PID_C24F]
+"OEMName"="Logitech G HUB G29 Driving Force Racing Wheel USB"
+"OEMData"=hex:43,00,08,10,19,00,00,00
+
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM\VID_046D&PID_C24F]
+"OEMName"="Logitech G HUB G29 Driving Force Racing Wheel USB"
+"OEMData"=hex:43,00,08,10,19,00,00,00

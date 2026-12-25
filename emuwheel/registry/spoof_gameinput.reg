@@ -1,0 +1,134 @@
+Windows Registry Editor Version 5.00
+
+; ============================================================
+;  GameInput RacingWheel declaration for the BRWheel G29 spoof
+;  (VID_046D&PID_C24F). Mirrors emuwheel\registry\vjoy.reg but
+;  adapted: steering = axis 0, no pedals wired.
+;  Key ID format matches what EmuWheel Configurator uses.
+; ============================================================
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004]
+"Description"="BRWheel G29 spoof"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\Labels]
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\Labels\Buttons]
+"Button3" = "XboxA"
+"Button4" = "XboxB"
+"Button5" = "XboxX"
+"Button6" = "XboxY"
+"Button0" = "Menu"
+"Button1" = "View"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\Labels\Switches]
+"Switch0Down"="Down"
+"Switch0Left"="Left"
+"Switch0Right"="Right"
+"Switch0Up"="Up"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel]
+"MaxWheelAngle"=dword:000001c2
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Wheel]
+"AxisIndex"=dword:00000000
+"Invert"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button1]
+"ButtonIndex"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button2]
+"ButtonIndex"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button3]
+"ButtonIndex"=dword:00000002
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button4]
+"ButtonIndex"=dword:00000003
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button5]
+"ButtonIndex"=dword:00000004
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button6]
+"ButtonIndex"=dword:00000005
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button7]
+"ButtonIndex"=dword:00000006
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button8]
+"ButtonIndex"=dword:00000007
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button9]
+"ButtonIndex"=dword:00000008
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button10]
+"ButtonIndex"=dword:00000009
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button11]
+"ButtonIndex"=dword:0000000a
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button12]
+"ButtonIndex"=dword:0000000b
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button13]
+"ButtonIndex"=dword:0000000c
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button14]
+"ButtonIndex"=dword:0000000d
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button15]
+"ButtonIndex"=dword:0000000e
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\Button16]
+"ButtonIndex"=dword:0000000f
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\DPadUp]
+"IncludeAdjacent"=dword:00000001
+"SwitchIndex"=dword:00000000
+"SwitchPosition"="Up"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\DPadDown]
+"IncludeAdjacent"=dword:00000001
+"SwitchIndex"=dword:00000000
+"SwitchPosition"="Down"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\DPadLeft]
+"IncludeAdjacent"=dword:00000001
+"SwitchIndex"=dword:00000000
+"SwitchPosition"="Left"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\RacingWheel\DPadRight]
+"IncludeAdjacent"=dword:00000001
+"SwitchIndex"=dword:00000000
+"SwitchPosition"="Right"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\UINavigation\Menu]
+"ButtonIndex"=dword:00000000
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\UINavigation\View]
+"ButtonIndex"=dword:00000001
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\UINavigation\Accept]
+"ButtonIndex"=dword:00000002
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\UINavigation\Cancel]
+"ButtonIndex"=dword:00000003
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\UINavigation\PrimaryUp]
+"IncludeAdjacent"=dword:00000001
+"SwitchIndex"=dword:00000000
+"SwitchPosition"="Up"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\UINavigation\PrimaryDown]
+"IncludeAdjacent"=dword:00000001
+"SwitchIndex"=dword:00000000
+"SwitchPosition"="Down"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\UINavigation\PrimaryLeft]
+"IncludeAdjacent"=dword:00000001
+"SwitchIndex"=dword:00000000
+"SwitchPosition"="Left"
+
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GameInput\Devices\046DC24F00010004\UINavigation\PrimaryRight]
+"IncludeAdjacent"=dword:00000001
+"SwitchIndex"=dword:00000000
+"SwitchPosition"="Right"
