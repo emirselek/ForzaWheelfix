@@ -9,9 +9,19 @@ Forza / non-sim racing games. Sim racing games already work (real DirectInput FF
 ## Version control (2026-12-25)
 Project is a git repo (branch `main`), pushed to **https://github.com/emirselek/ForzaWheelfix**
 (public). Remote `origin` set; `gh` CLI authenticated as emirselek (token in keyring). Lean repo
-(~39.5 MB, 662 files): firmware source vendored (nested `.git` dropped - see
-`Arduino-FFB-wheel/ATTRIBUTION.md`), and `gui/java` (JRE), `tools/arduino-cli.exe`, `build/`,
-`brWheel_my/wirings/` gitignored. Working mode = "update as we go": commit + push as work progresses.
+(~21 MB working tree, ~419 tracked files after the 2026-12-31 cleanup below): firmware source
+vendored (nested `.git` dropped - see `Arduino-FFB-wheel/ATTRIBUTION.md`), and `gui/java` (JRE),
+`tools/arduino-cli.exe`, `build/`, `brWheel_my/wirings/` gitignored. Working mode = "update as we
+go": commit + push as work progresses.
+- **Cleanup (2026-12-31):** pre-v250 upstream firmware HEX history pruned (24 dirs, 248 files,
+  18.2 MB; only `fw_v250` kept for both boards) and git history rewritten with `git filter-repo`
+  (solo-authored repo, force-pushed). Pre-rewrite history backup:
+  `%TEMP%\opencode\fw-backup\ForzaWheelfix-precleanup.bundle` (re-cover via
+  `git fetch <bundle> main:refs/remotes/backup/main`).
+- **Fresh clone:** machine-local artifacts are gitignored and must be re-created on a new PC:
+  `build\` (firmware builds via `wheel.ps1 flash <variant>`), `tools\arduino-cli.exe` (+ AVR core),
+  `gui\java\` (JRE for the legacy Java wheel GUI), `brWheel_my\wirings\`, and `*.bak` backups.
+  None of them are needed for a read/clone-only checkout; everything else ships in the repo.
 
 ## Current state (2026-12-25, session 5 — FH4 VERIFIED WORKING)
 - **FH4 VERIFIED: wheel detected + steering works** (user tested 2026-12-25 ~13:56, then asked
