@@ -3,8 +3,16 @@
 Read this first. Deep details live in `SETUP-NOTES.md` (chronological log with all measurements).
 
 ## Mission
-Make the Arduino FFB wheel (repo `Arduino-FFB-wheel\brWheel_my`, Arduino Leonardo) work in
-Forza / non-sim racing games. Sim racing games already work (real DirectInput FFB).
+Make the Arduino FFB wheel (repo `Arduino-FFB-wheel\brWheel_my`, Arduino Leonardo — 4 force
+feedback: spring, damper, constant force, vibration effects) work in Forza Horizon-series games
+and other NON-sim ("arcade/casual") racing titles. Sim racing titles ALREADY work well with real
+DirectInput FFB — they are not the target.
+
+**Product goal (user, 2026-12-31):** an end-user-facing fix that is seamless and very easy to use
+— the standard UI/UX style (double-click install, no fiddling), compatible out of the box with
+Horizon-type games. This is why the repo must stay self-contained and friendly: the installer
+release goal below IS the product goal. Favor simplicity and reliability for the end user over
+cleverness; keep every user-facing step (install, first run, reboot recovery) one-click.
 
 ## Version control (2026-12-25)
 Project is a git repo (branch `main`), pushed to **https://github.com/emirselek/ForzaWheelfix**
