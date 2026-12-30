@@ -4,7 +4,6 @@
 #   .\wheel.ps1 find               -> find the wheel's COM port + firmware version
 #   .\wheel.ps1 status             -> same as find (alias)
 #   .\wheel.ps1 flash <variant>    -> flash firmware; variants: joystick | gamepad | gamepad-nopedals | joystick-nopedals
-#   .\wheel.ps1 gui                -> auto-detect port, fix GUI's COM_cfg.txt, launch wheel_control GUI
 #
 # Detection method: opens each candidate port (115200 8N1, DTR enabled - required by this
 # firmware), sends "V", expects an "fw-vXXX" reply. Ports belonging to the Arduino VID
@@ -23,7 +22,6 @@ $ErrorActionPreference = "Stop"
 $root   = $PSScriptRoot
 $cli    = Join-Path $root "tools\arduino-cli.exe"
 $build  = Join-Path $root "build"
-$guiDir = Join-Path $root "gui"
 
 function Get-CandidatePorts {
     $preferred = @()
@@ -157,21 +155,9 @@ switch ($Command.ToLower()) {
             exit $rc
         }
     }
-    "gui" {
-        $w = Find-Wheel
-        Show-WheelFound $w
-        if (-not $w) { exit 1 }
-        Stop-WheelGui                      # ensure the new config is actually picked up
-        $cfg = Join-Path $guiDir "data\COM_cfg.txt"
-        Set-Content -Path $cfg -Value $w.Port -Encoding ASCII
-        Write-Host "GUI config updated -> $cfg = $($w.Port)"
-        $exe = Join-Path $guiDir "wheel_control.exe"
-        Start-Process $exe -WorkingDirectory $guiDir
-        Write-Host "wheel_control.exe launched"
-    }
     default {
         Write-Host "Unknown command '$Command'."
-        Write-Host "Commands: find | status | flash <variant> | gui"
+        Write-Host "Commands: find | status | flash <variant>"
         exit 1
     }
 }
