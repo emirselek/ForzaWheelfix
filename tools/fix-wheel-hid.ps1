@@ -6,7 +6,7 @@
 # effect as a replug, and this script performs it automatically when needed.
 #
 # Runs from a scheduled task at startup (SYSTEM, highest privileges) - see
-# setup-autofix-task.ps1 / the "ForzaWheelfix Wheel HID Autofix" task.
+# tools\_elevated-setup.ps1 / the "ForzaWheelfix Wheel HID Autofix" task.
 # Safe to run by hand; it is a no-op when the HID interface is healthy.
 #
 # Usage:

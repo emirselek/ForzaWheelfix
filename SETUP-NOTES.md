@@ -4,7 +4,8 @@
 > sessions: current state, next steps, tools, rules and gotchas. This file is the detailed
 > chronological log. Keep BOTH updated as work progresses.
 
-Working dir: `C:\Users\Limonnb\Documents\AI-Projects\ForzaWheelfix`
+Working dir: `C:\Users\Limonnb\Documents\AI-Projects\ForzaWheelfix` (2026-12-23 .. 2026-12-31;
+now `C:\Users\Limonnb\Documents\GitHub\ForzaWheelfix` — the AI-Projects copy is gone)
 Date started: 2026-12-23
 
 ## Problem
