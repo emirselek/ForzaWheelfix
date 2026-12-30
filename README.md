@@ -23,11 +23,12 @@ Forza accepts.
    steering through it.
 
 ## Repo layout
-- `bridge/`        — the shipped app: WheelBridgeGUI.exe (+ console WheelBridge.exe) + DLLs + source.
-- `emuwheel/registry/` — the OEMData / GameInput `.reg` handshakes.
+- `bridge/`        — the shipped app: WheelBridgeGUI.exe + DLLs + source (reads the wheel, feeds vJoy).
+- `emuwheel/registry/` — the OEMData / GameInput `.reg` handshakes (+ SharpDX DLLs the tools load).
 - `Arduino-FFB-wheel/` — vendored firmware source (based on ranenbg/Arduino-FFB-wheel, modified).
+- `revert-vjoy/`   — toggle between native-wheel-primary (default) and vJoy-primary steering.
 - `tools/`         — helper scripts (axispeek, vjoycaps, fix-wheel-hid, etc.).
-- `gui/`           — legacy Java wheel_control GUI source (superseded by the bridge; JRE excluded).
+- `wheel.ps1`      — wheel toolbox: `find` / `status` / `flash <variant>`.
 - `AGENTS.md` / `SETUP-NOTES.md` — project state + chronological build log with measurements.
 
 ## Status

@@ -17,8 +17,8 @@ cleverness; keep every user-facing step (install, first run, reboot recovery) on
 ## Version control (2026-12-25)
 Project is a git repo (branch `main`), pushed to **https://github.com/emirselek/ForzaWheelfix**
 (public). Remote `origin` set; `gh` CLI authenticated as emirselek (token in keyring). Lean repo
-(~21 MB working tree, ~419 tracked files after the 2026-12-31 cleanup below): firmware source
-vendored (nested `.git` dropped - see `Arduino-FFB-wheel/ATTRIBUTION.md`), and `gui/java` (JRE),
+(~21 MB working tree, ~173 tracked files after the 2026-12-31 cleanup + strip below): firmware
+source vendored (nested `.git` dropped - see `Arduino-FFB-wheel/ATTRIBUTION.md`), and
 `tools/arduino-cli.exe`, `build/`, `brWheel_my/wirings/` gitignored. Working mode = "update as we
 go": commit + push as work progresses.
 - **Cleanup (2026-12-31):** pre-v250 upstream firmware HEX history pruned (24 dirs, 248 files,
@@ -26,10 +26,17 @@ go": commit + push as work progresses.
   (solo-authored repo, force-pushed). Pre-rewrite history backup:
   `%TEMP%\opencode\fw-backup\ForzaWheelfix-precleanup.bundle` (re-cover via
   `git fetch <bundle> main:refs/remotes/backup/main`).
+- **Strip-down (2026-12-31):** removed non-load-bearing bulk, no function lost. Gone: `gui/`
+  (legacy Java wheel_control GUI, superseded by the bridge — also `Wheel-GUI.bat` + the `wheel.ps1
+  gui` command), `Arduino-FFB-wheel/arduino-1.8.5/` (bundled IDE core; only the inert vendored CI
+  used it), `XLoader/` + `FFB_misc_programs/` + `tx_rw_ferrari.../` + `.github/` (old flashers /
+  diagnostic exes / example sketch / inert CI), `bridge/WheelBridge.exe` + `.cs` (console fallback;
+  the GUI app is the shipped one), and the duplicate vJoy DLLs in `emuwheel/` (the `tools\*.ps1`
+  diagnostics keep their SharpDX DLLs). 419 -> 173 tracked files.
 - **Fresh clone:** machine-local artifacts are gitignored and must be re-created on a new PC:
   `build\` (firmware builds via `wheel.ps1 flash <variant>`), `tools\arduino-cli.exe` (+ AVR core),
-  `gui\java\` (JRE for the legacy Java wheel GUI), `brWheel_my\wirings\`, and `*.bak` backups.
-  None of them are needed for a read/clone-only checkout; everything else ships in the repo.
+  `brWheel_my\wirings\`, and `*.bak` backups. None of them are needed for a read/clone-only
+  checkout; everything else ships in the repo.
 
 ## Current state (2026-12-25, session 5 — FH4 VERIFIED WORKING)
 - **FH4 VERIFIED: wheel detected + steering works** (user tested 2026-12-25 ~13:56, then asked
@@ -102,8 +109,9 @@ go": commit + push as work progresses.
 - **`WheelBridge.bat`** (root, double-click) -> `bridge\WheelBridgeGUI.exe`. Steering relay +
   Deadzone/Smoothing filters. Also **auto-starts at login** (Startup-folder `WheelBridge.lnk`).
 - `bridge\` = self-contained: WheelBridgeGUI.exe (+ `WheelBridgeGUI.exe.bak` = pre-retry-fix
-  build) + WheelBridge.exe (console fallback) + SharpDX.dll, SharpDX.DirectInput.dll,
-  vJoyInterfaceWrap.dll, vJoyInterface.dll + source (`WheelBridgeGUI.cs` / `.cs.bak`).
+  build) + SharpDX.dll, SharpDX.DirectInput.dll, vJoyInterfaceWrap.dll, vJoyInterface.dll +
+  source (`WheelBridgeGUI.cs` / `.cs.bak`). (The console `WheelBridge.exe` fallback was removed
+  in the 2026-12-31 strip; the GUI app is the shipped one.)
 - One-time setup (DONE, persistent across reboots): firmware G29 spoof flashed; registry
   handshake imported to HKCU+HKLM (`emuwheel\registry\wheel_is_g29.reg`, `spoof_gameinput.reg`,
   `vjoy.reg`). FH4's custom wheel profile is saved in Steam userdata (persists).
@@ -153,8 +161,9 @@ NOT started — aspirational, do when the user asks.
 - NEVER trust COM port numbers across reboots (observed COM5->7->8->7). Always run
   `powershell -ExecutionPolicy Bypass -File wheel.ps1 find` to detect the wheel.
 - The wheel is identified by answering "V" with `fw-vXXX` (115200 8N1, DtrEnable=true).
-- The wheel GUI (`wheel_control.exe`, launched by `Wheel-GUI.bat` -> `wheel.ps1 gui`) holds
-  the COM port. `wheel.ps1 flash` closes it automatically. Relaunch with `wheel.ps1 gui`.
+- The legacy Java wheel_control GUI was removed (2026-12-31 strip); the shipped app is
+  `bridge\WheelBridgeGUI.exe` (launched by `WheelBridge.bat`), which reads steering via DirectInput
+  (not the COM port). `wheel.ps1 flash` still auto-detects the port and closes any program holding it.
 - The G29 spoof makes the device enumerate under VID_046D&PID_C24F; Windows may keep ghost
   ("Unknown" status) nodes. Only PresentOnly nodes matter.
 - `arduino-cli upload` may exit 1 even when avrdude verified the flash (post-flash port
