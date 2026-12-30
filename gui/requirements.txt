@@ -1,0 +1,4 @@
+# Modern wheel control GUI - runtime dependencies
+PySide6>=6.6        # Qt for Python (UI + charts)
+pyserial>=3.5       # RS232 config port
+hidapi>=0.14        # live HID input monitoring (provides the `hid` module)
