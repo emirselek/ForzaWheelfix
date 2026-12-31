@@ -117,6 +117,25 @@ go": commit + push as work progresses.
   `vjoy.reg`). FH4's custom wheel profile is saved in Steam userdata (persists).
 - NOT yet shipped (deferred): FFB self-centering, automatic cold-boot HID resilience.
 
+## Control GUI (2026-12-31, sessions 6-7 — `gui\`)
+A modern **PySide6** app replacing the legacy Java wheel_control (removed in the strip). It is the
+everyday tuning tool: live dashboard (steering/axes/buttons/FFB monitor), FFB gains + desktop effects
++ motor driver, calibration (encoder/pedals/load cell), 64 PC profiles + wheel EEPROM, system info.
+- **Stack:** PySide6 6.12.1 + pyserial + hidapi (chosen over CustomTkinter/Tauri/Electron/Java).
+- **Protocol:** `gui\serial_protocol.py` is byte-identical to the firmware's `configCDC`
+  (`Arduino-FFB-wheel\brWheel_my\SerialInterface.ino`); auto-detects the COM port, reads `fw-vXXX`,
+  compatible with **v220-v250** (all option letters via `FW_OPTIONS`).
+- **i18n:** `gui\i18n.py` — full EN/TR dictionaries, live switch (top-bar selector + Language menu),
+  choice persisted to `gui\config.json` (gitignored).
+- **Icons/branding:** `gui\build_icons.py` fetches Tabler (MIT) SVGs -> `gui\assets\*.png` +
+  `gui\app.ico`; user-replaceable `gui\branding.json`; AppUserModelID set for the taskbar icon.
+- **UX:** menu bar + status bar + About dialog + tooltips; Dashboard is an onboarding card
+  ("No wheel connected" + 3 steps) that flips to live on Connect. Window centers on screen.
+- **Launch:** `gui\WheelControl.bat` runs windowed via `pythonw` (no console), installs deps on first
+  run, and creates a Start-menu shortcut with the app icon. Requires Python 3.10+.
+- Commits: dd68f1d (GUI), 78a149f (polish/i18n/icons), 1627164 (chrome/windowed). **Not yet
+  live-tested** (wheel unplugged, FH4 not on this PC) — verified offscreen only. See SETUP-NOTES.
+
 ## Future goal: double-click installer + GitHub release (user, 2026-12-25)
 User wants the whole thing packaged so friends can set it up with a double-click installer,
 hosted on GitHub. **DECIDED: the repo must be FULLY SELF-CONTAINED — ship everything required

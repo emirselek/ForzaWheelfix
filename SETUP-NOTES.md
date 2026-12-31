@@ -331,3 +331,79 @@ written 13:56:50), the user's CustomWheelProfile_1:
 - User confirmed: pedals respond ("it is fixed").
 - Note: a prior AI agent had "changed something" re: pedals (unclear what); source was git-clean
   so built fresh from committed source. EEPROM calibration preserved across same-version reflash.
+
+## Session 6 (2026-12-31) - Modern PySide6 GUI (replaces the legacy Java wheel_control)
+
+### Why
+- The legacy Java `wheel_control` GUI was removed in the strip (commit 3b6968f). The user asked for
+  a polished, end-user-friendly replacement: every legacy function preserved, compatible with all
+  firmware variants, no branding, Turkish language support, and assets found online (not hand-drawn).
+
+### Tech stack (compared, then chosen)
+- **PySide6 6.12.1** (+ QtCharts) + `pyserial` + `hidapi`. Chosen over CustomTkinter (limited
+  styling/charts), Tauri/Electron (heavy, needs Node/Rust toolchain), and staying on Java (dated).
+- i18n via a dictionary module (not Qt .ts/.qm) - simpler to maintain, no extra toolchain.
+
+### What was built (`gui/`, commit dd68f1d)
+- `serial_protocol.py` - byte-identical RS232 config protocol matching the firmware's `configCDC`
+  (`Arduino-FFB-wheel/brWheel_my/SerialInterface.ino`): 115200 8N1, DTR asserted. Settings read,
+  firmware read (`V` -> `fw-vXXX`), FFB gains (per-field `S` letters), PWM mode, EEPROM save,
+  calibration (CPR / recenter / Z-index / encoder / pedals / load cell), profiles. Auto-detects the
+  wheel COM port (never trusts a fixed number); `FW_OPTIONS` maps option letters for fw-v220..v250.
+- `hid_monitor.py` - live HID monitoring via hidapi (axes / buttons / hat), separate from serial.
+- `theme.py` - dark QSS theme; single cool-blue accent; palette + axis colours as constants.
+- `widgets.py` - custom-drawn widgets: WheelDisplay (steering + FFB vector), AxisBar, ButtonGrid,
+  FfbMonitor (live graph), StatusPill, EncoderStateDot.
+- `main_window.py` - QMainWindow: live dashboard, Force-Feedback tuning, Calibration, Profiles,
+  System tabs; serial worker thread + polling; live HID updates.
+- `WheelControl.bat` + `requirements.txt` - double-click launcher + deps.
+- PySide6 gotchas fixed en route: `QPen(capRound=...)` invalid -> `_round_pen()` helper; offscreen
+  `render()` needs a QPaintDevice (not QPainter); app exits 0 (the "crash" was only the `grab()`
+  screenshot helper). Verified via offscreen render (`QT_QPA_PLATFORM=offscreen`): layout / wheel /
+  axis bars / buttons / FFB graph all draw. Text shows as boxes offscreen (no Segoe UI there) -
+  renders correctly on the real desktop.
+
+## Session 7 (2026-12-31) - Polish to a "legit shipped app" + i18n + windowed launch
+
+### Icons & branding (commits 78a149f, then chrome in 1627164)
+- `build_icons.py` - downloads **Tabler Icons** (MIT) outline SVGs from GitHub raw
+  (`raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/*.svg`), recolours, renders UI
+  PNGs to `gui/assets/` + a multi-size `gui/app.ico` (accent tile + white steering wheel) via Pillow.
+  (Iconify CDN was unreliable: colon form 404s, slash form rate-limits - GitHub raw is the source.)
+- App icon set everywhere: window/taskbar icon (`setWindowIcon` + `app.ico`), top-bar logo, icons on
+  all 5 tabs and on action buttons (Connect/Apply/Save/EEPROM/Defaults/Recenter/Refresh).
+- **AppUserModelID** (`ForzaWheelfix.WheelControl`) set at startup so Windows shows the right taskbar
+  icon and groups the window correctly.
+- User-replaceable branding via `gui/branding.json` (name / sub / logo); empty -> i18n defaults.
+
+### English / Turkish localisation
+- `gui/i18n.py` - complete EN + TR dictionaries (every label, tab, button, message, log line), the
+  active language persisted to `gui/config.json` (gitignored), and a `changed` signal. A language
+  selector in the top bar + a Language menu **rebuild the whole UI live** (no restart). Verified
+  EN -> TR -> EN switches every string, including Turkish tabs (Gosterge Paneli, Kayit Geri
+  Besleme, Kalibrasyon, Profiller, Sistem) and menus (Dosya / Gorunum / Dil / Yardim).
+
+### "Legit app" chrome (commit 1627164)
+- **Menu bar** (File / View / Language / Help) with icons, localised, rebuilt on language change.
+- **Status bar** (connection state + firmware + version). Fixed a rebuild bug: `QStatusBar` has no
+  `clear()` - removed widgets explicitly instead.
+- **Onboarding / empty state**: the Dashboard is a `QStackedWidget` - index 0 shows a friendly
+  centered card (logo + "No wheel connected" + explanation + 3 numbered steps) when nothing is
+  connected; index 1 is the live dashboard, switched on Connect. Fixed a double-layout bug that
+  orphaned the card (two `QVBoxLayout(page)` on one widget - the second replaced the first).
+- **About dialog** (version 2.7.0, copyright, protocol compatibility v220-v250).
+- **Tooltips** on connect / rescan / language / apply / save / defaults.
+- Window centers on screen; title set and kept in sync on language change.
+
+### No console window behind the app
+- `WheelControl.bat` rewritten: resolves `pythonw` (preferred) or `python` **once**, launches the app
+  windowed via `pythonw` (zero console), silently installs missing deps on first run, and creates a
+  Start-menu shortcut carrying `app.ico`. Verified: the app runs as `pythonw` with no attached
+  console (the stray cmd/conhost windows in the taskbar were other processes, not the app).
+
+### State at end of session
+- All GUI work committed + pushed to `main` (dd68f1d, 78a149f, 1627164). `git status` clean.
+- Wheel was unplugged and FH4 is not on this PC -> the GUI is design/verified-offscreen only; no
+  live flash or in-game test this session. The onboarding flow is the intended seamless UX.
+- Deferred (aspirational): the double-click Inno Setup installer bundling GUI + vJoy + registry
+  handshake + firmware HEX + flasher (see "Future goal" in AGENTS.md).
