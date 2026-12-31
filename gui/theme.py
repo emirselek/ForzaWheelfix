@@ -260,4 +260,62 @@ QToolTip {{
     border-radius: 6px;
     padding: 6px 8px;
 }}
+
+/* ---- menu bar ---- */
+QMenuBar {{
+    background: {BG_PANEL};
+    border-bottom: 1px solid {BORDER};
+    padding: 2px 6px;
+}}
+QMenuBar::item {{
+    background: transparent;
+    padding: 6px 12px;
+    border-radius: 6px;
+}}
+QMenuBar::item:selected {{
+    background: {BG_HOVER};
+}}
+QMenu {{
+    background: {BG_PANEL};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 6px;
+}}
+QMenu::item {{
+    padding: 7px 26px 7px 12px;
+    border-radius: 6px;
+}}
+QMenu::item:selected {{
+    background: {ACCENT_DIM};
+}}
+QMenu::separator {{
+    height: 1px;
+    background: {BORDER_SOFT};
+    margin: 5px 6px;
+}}
+
+/* ---- status bar ---- */
+QStatusBar {{
+    background: {BG_PANEL};
+    border-top: 1px solid {BORDER};
+    color: {TEXT_DIM};
+}}
+QStatusBar::item {{ border: none; }}
+QLabel#StatusHint {{ color: {TEXT_FAINT}; font-size: 12px; }}
+
+/* ---- empty / onboarding state ---- */
+QLabel#EmptyTitle {{
+    font-size: 20px;
+    font-weight: 700;
+    color: {TEXT};
+}}
+QLabel#EmptyBody {{
+    font-size: 13px;
+    color: {TEXT_DIM};
+}}
+QLabel#EmptyStep {{
+    font-size: 13px;
+    color: {TEXT_DIM};
+    font-family: "Consolas", "Segoe UI", monospace;
+}}
 """

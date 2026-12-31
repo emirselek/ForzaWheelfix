@@ -25,8 +25,9 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QLabel, QPushButton, QComboBox,
     QFrame, QVBoxLayout, QHBoxLayout, QGridLayout, QTabWidget, QSlider,
     QCheckBox, QSpinBox, QToolButton, QMessageBox, QSizePolicy, QLineEdit,
+    QMenuBar, QMenu, QStatusBar, QDialog, QDialogButtonBox, QStackedWidget,
 )
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QFont, QIcon, QAction, QActionGroup
 
 import theme
 import i18n
@@ -40,6 +41,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "assets")
 PROFILES_DIR = os.path.join(HERE, "profiles")
 APP_ICO = os.path.join(HERE, "app.ico")
+
+# ---- product identity (shown in About / status bar) ----------------------
+APP_VERSION = "2.7.0"
+APP_COPYRIGHT = "Copyright © 2026 · MIT License"
 
 # ---- branding (user-replaceable) ----------------------------------------
 BRANDING = {"name": "", "sub": "", "logo": ""}   # empty -> use i18n defaults
@@ -132,14 +137,138 @@ class MainWindow(QMainWindow):
             self.setWindowIcon(QIcon(APP_ICO))
         self.setWindowTitle(f"{branding_name()} - {branding_sub()}")
 
+        self._build_chrome()
         self._build_ui()
         self._refresh_ports()
+        self._center_on_screen()
 
         i18n.changed.connect(self._retranslate)
 
         self._poll_timer = QTimer(self)
         self._poll_timer.timeout.connect(self._poll_serial)
         self._poll_timer.start(250)
+
+    def _center_on_screen(self):
+        geo = self.frameGeometry()
+        center = QApplication.primaryScreen().availableGeometry().center()
+        geo.moveCenter(center)
+        self.move(geo.topLeft())
+
+    # ---------------------------------------------------------------- chrome
+    def _build_chrome(self):
+        """Menu bar + status bar (QMainWindow frame). Rebuilt on language change."""
+        self._build_menubar()
+        self._build_statusbar()
+
+    def _build_menubar(self):
+        mb = self.menuBar()
+        mb.clear()
+
+        file_menu = mb.addMenu(i18n.t("menu_file"))
+        a_rescan = QAction(i18n.t("mi_rescan"), self)
+        a_rescan.setIcon(icon("refresh"))
+        a_rescan.triggered.connect(self._refresh_ports)
+        file_menu.addAction(a_rescan)
+        file_menu.addSeparator()
+        self._mi_connect = QAction(i18n.t("mi_connect"), self)
+        self._mi_connect.setIcon(icon("connect"))
+        self._mi_connect.triggered.connect(self._toggle_connect)
+        file_menu.addAction(self._mi_connect)
+        file_menu.addSeparator()
+        a_exit = QAction(i18n.t("mi_exit"), self)
+        a_exit.triggered.connect(self.close)
+        file_menu.addAction(a_exit)
+
+        view_menu = mb.addMenu(i18n.t("menu_view"))
+        tab_keys = ["tab_dashboard", "tab_ffb", "tab_calibration",
+                    "tab_profiles", "tab_system"]
+        for i, key in enumerate(tab_keys):
+            a = QAction(i18n.t(key), self)
+            a.triggered.connect(lambda _=False, ix=i: self.tabs.setCurrentIndex(ix))
+            view_menu.addAction(a)
+
+        lang_menu = mb.addMenu(i18n.t("menu_language"))
+        grp = QActionGroup(lang_menu)
+        grp.setExclusive(True)
+        for code in ("en", "tr"):
+            a = QAction(i18n.LANG_NAMES[code], self)
+            a.setCheckable(True)
+            a.setData(code)
+            if code == i18n.get_language():
+                a.setChecked(True)
+            a.triggered.connect(lambda _=False, c=code: i18n.set_language(c))
+            lang_menu.addAction(a)
+            grp.addAction(a)
+
+        help_menu = mb.addMenu(i18n.t("menu_help"))
+        a_about = QAction(i18n.t("mi_about"), self)
+        a_about.triggered.connect(self._show_about)
+        help_menu.addAction(a_about)
+
+    def _build_statusbar(self):
+        sb = self.statusBar()
+        # Remove any widgets from a previous build (QStatusBar has no clear()).
+        for w in getattr(self, "_sbWidgets", []):
+            sb.removeWidget(w)
+            w.deleteLater()
+        self._sbWidgets = []
+        sb.setSizeGripEnabled(False)
+        self._sbLabel = QLabel(i18n.t("sb_offline"))
+        self._sbLabel.setObjectName("StatusHint")
+        sb.addWidget(self._sbLabel)
+        ver = QLabel(f"v{APP_VERSION}")
+        sb.addPermanentWidget(ver)
+        self._sbWidgets = [self._sbLabel, ver]
+
+    def _update_statusbar(self):
+        if not hasattr(self, "_sbLabel"):
+            return
+        if self._connected:
+            fw = self.fw.label if self.fw else "—"
+            port = self.portCombo.currentText() if hasattr(self, "portCombo") else "—"
+            self._sbLabel.setText(i18n.t("sb_connected", fw, port))
+        else:
+            self._sbLabel.setText(i18n.t("sb_offline"))
+
+    def _show_about(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(i18n.t("about"))
+        dlg.setFixedSize(420, 240)
+        lay = QVBoxLayout(dlg)
+        lay.setContentsMargins(24, 24, 24, 20)
+        lay.setSpacing(10)
+
+        head = QHBoxLayout()
+        logo = QLabel()
+        if os.path.exists(APP_ICO):
+            logo.setPixmap(QIcon(APP_ICO).pixmap(48, 48))
+        elif os.path.exists(os.path.join(ASSETS, "logo.png")):
+            logo.setPixmap(QIcon(os.path.join(ASSETS, "logo.png")).pixmap(48, 48))
+        head.addWidget(logo)
+        titleBox = QVBoxLayout()
+        titleBox.setSpacing(2)
+        t = QLabel(branding_name()); t.setObjectName("AppName")
+        s = QLabel(i18n.t("about_version", APP_VERSION)); s.setObjectName("AppSub")
+        titleBox.addWidget(t); titleBox.addWidget(s)
+        head.addLayout(titleBox)
+        head.addStretch(1)
+        lay.addLayout(head)
+
+        body = QLabel(i18n.t("about_body")); body.setObjectName("EmptyBody")
+        body.setWordWrap(True)
+        lay.addWidget(body)
+
+        proto = QLabel(i18n.t("about_proto")); proto.setObjectName("StatusHint")
+        lay.addWidget(proto)
+        lay.addStretch(1)
+
+        copy = QLabel(i18n.t("about_copyright")); copy.setObjectName("AppSub")
+        lay.addWidget(copy)
+
+        btns = QDialogButtonBox(QDialogButtonBox.Ok)
+        btns.accepted.connect(dlg.accept)
+        lay.addWidget(btns)
+        dlg.exec()
 
     # ------------------------------------------------------------------ UI
     def _build_ui(self):
@@ -212,6 +341,7 @@ class MainWindow(QMainWindow):
         self.langCombo = QComboBox()
         self.langCombo.addItem("English", "en")
         self.langCombo.addItem("Türkçe", "tr")
+        self.langCombo.setToolTip(i18n.t("tip_language"))
         idx = self.langCombo.findData(i18n.get_language())
         if idx >= 0:
             self.langCombo.setCurrentIndex(idx)
@@ -228,13 +358,14 @@ class MainWindow(QMainWindow):
 
         refresh = QToolButton()
         refresh.setIcon(icon("refresh"))
-        refresh.setToolTip(i18n.t("rescan_ports"))
+        refresh.setToolTip(i18n.t("tip_rescan"))
         refresh.clicked.connect(self._refresh_ports)
         lay.addWidget(refresh)
 
         self.connectBtn = QPushButton(i18n.t("connect"))
         self.connectBtn.setObjectName("Primary")
         self.connectBtn.setIcon(icon("connect"))
+        self.connectBtn.setToolTip(i18n.t("tip_connect"))
         self.connectBtn.clicked.connect(self._toggle_connect)
         lay.addWidget(self.connectBtn)
 
@@ -258,6 +389,7 @@ class MainWindow(QMainWindow):
         saved_connected = self._connected
         saved_port = self.portCombo.currentText() if hasattr(self, "portCombo") else ""
 
+        self._build_chrome()
         self._build_ui()
         if saved_port:
             ix = self.portCombo.findText(saved_port)
@@ -267,10 +399,55 @@ class MainWindow(QMainWindow):
             self._on_settings(saved_settings)
         if saved_fw:
             self.fwBadge.setText(saved_fw.label)
+        self._update_statusbar()
         self._rebuilding = False
 
     # ---- Dashboard tab -------------------------------------------------
     def _tab_dashboard(self) -> QWidget:
+        stack = QStackedWidget()
+        stack.addWidget(self._dash_empty())      # index 0: no wheel connected
+        stack.addWidget(self._dash_live())       # index 1: live content
+        self.dashStack = stack
+        stack.setCurrentIndex(0)
+        return stack
+
+    def _dash_empty(self) -> QWidget:
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+
+        card = QFrame(); card.setObjectName("Card")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(40, 36, 40, 36)
+        cl.setSpacing(14)
+
+        iconLbl = QLabel()
+        if os.path.exists(os.path.join(ASSETS, "logo.png")):
+            pix = QIcon(os.path.join(ASSETS, "logo.png")).pixmap(64, 64)
+            iconLbl.setPixmap(pix)
+        iconLbl.setAlignment(Qt.AlignHCenter)
+        cl.addWidget(iconLbl)
+
+        title = QLabel(i18n.t("empty_title")); title.setObjectName("EmptyTitle")
+        title.setAlignment(Qt.AlignHCenter)
+        cl.addWidget(title)
+
+        body = QLabel(i18n.t("empty_body")); body.setObjectName("EmptyBody")
+        body.setAlignment(Qt.AlignHCenter)
+        cl.addWidget(body)
+
+        cl.addSpacing(6)
+        for key in ("empty_step1", "empty_step2", "empty_step3"):
+            step = QLabel(i18n.t(key)); step.setObjectName("EmptyStep")
+            step.setAlignment(Qt.AlignHCenter)
+            cl.addWidget(step)
+
+        outer.addStretch(1)
+        outer.addWidget(card, 0, Qt.AlignHCenter)
+        outer.addStretch(1)
+        return page
+
+    def _dash_live(self) -> QWidget:
         page = QWidget()
         lay = QHBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -607,7 +784,14 @@ class MainWindow(QMainWindow):
             self.hid.close()
             self._connected = False
             self.connectBtn.setText(i18n.t("connect"))
+            self.connectBtn.setIcon(icon("connect"))
             self.statusPill.set_text(i18n.t("offline")); self.statusPill.set_kind("idle")
+            if hasattr(self, "dashStack"):
+                self.dashStack.setCurrentIndex(0)
+            if hasattr(self, "_mi_connect"):
+                self._mi_connect.setText(i18n.t("mi_connect"))
+                self._mi_connect.setIcon(icon("connect"))
+            self._update_statusbar()
             self._log(i18n.t("log_disconnected"))
             return
         port = self.portCombo.currentText()
@@ -618,6 +802,11 @@ class MainWindow(QMainWindow):
             self._connected = True
             self.connectBtn.setText(i18n.t("disconnect"))
             self.statusPill.set_text(i18n.t("connected")); self.statusPill.set_kind("ok")
+            if hasattr(self, "dashStack"):
+                self.dashStack.setCurrentIndex(1)
+            if hasattr(self, "_mi_connect"):
+                self._mi_connect.setText(i18n.t("mi_disconnect"))
+            self._update_statusbar()
             self._log(i18n.t("log_connected_to", port))
             self._read_firmware()
             if self.hid.open():
@@ -625,6 +814,7 @@ class MainWindow(QMainWindow):
                 self.hidInfo.setText(f"HID: {self.hid.info.get('product', 'wheel')}")
         else:
             self.statusPill.set_text(i18n.t("error")); self.statusPill.set_kind("bad")
+            self._update_statusbar()
 
     def _poll_serial(self):
         self.worker.poll()
@@ -653,6 +843,7 @@ class MainWindow(QMainWindow):
             if fw.has(letter):
                 lines.append(f"  • {name}")
         self.fwInfoLabel.setText("\n".join(lines))
+        self._update_statusbar()
         self._log(i18n.t("log_fw_read", fw.label, len(fw.options)))
 
     def _on_error(self, msg: str):
@@ -825,7 +1016,23 @@ class MainWindow(QMainWindow):
 
 
 # ===========================================================================
+APP_USER_MODEL_ID = "ForzaWheelfix.WheelControl"
+
+
+def _set_app_user_model_id() -> None:
+    """Give this process a stable AppUserModelID so Windows shows the right
+    taskbar icon and groups its windows correctly (best-effort on Windows)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.OleDLL("shell32").SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    except Exception:
+        pass
+
+
 def main():
+    _set_app_user_model_id()
     app = QApplication(sys.argv)
     app.setStyleSheet(theme.QSS)
     if os.path.exists(APP_ICO):
