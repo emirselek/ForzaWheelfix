@@ -30,3 +30,6 @@ desktop.ini
 # Python bytecode cache (modern GUI: gui/*.py).
 __pycache__/
 *.pyc
+
+# Modern GUI runtime state (user language / branding preference).
+gui/config.json

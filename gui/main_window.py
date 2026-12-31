@@ -5,6 +5,9 @@ A complete replacement for the legacy Java wheel_control: live dashboard,
 force-feedback tuning, calibration, profiles, and system info - all driven
 over the wheel's RS232 config port, with live HID input monitoring.
 
+Fully localised (English / Turkish, switchable live) and iconised with
+Tabler icons. Branding (name/logo) is user-replaceable.
+
 Run:  python gui/main_window.py
 """
 
@@ -21,27 +24,56 @@ from PySide6.QtCore import Qt, QTimer, Signal, QObject
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QLabel, QPushButton, QComboBox,
     QFrame, QVBoxLayout, QHBoxLayout, QGridLayout, QTabWidget, QSlider,
-    QCheckBox, QSpinBox, QGroupBox, QScrollArea, QSizePolicy, QToolButton,
-    QMessageBox, QFileDialog, QLineEdit,
+    QCheckBox, QSpinBox, QToolButton, QMessageBox, QSizePolicy, QLineEdit,
 )
 from PySide6.QtGui import QFont, QIcon
 
 import theme
+import i18n
 from serial_protocol import (SerialLink, WheelSettings, FirmwareInfo,
-                             FFB_FIELDS, FFB_SET_LETTER)
+                             FFB_FIELDS, FFB_SET_LETTER, FW_OPTIONS)
 from widgets import (WheelDisplay, AxisBar, ButtonGrid, FfbMonitor,
                      StatusPill, EncoderStateDot)
 from hid_monitor import HidMonitor
 
-APP_NAME = "Wheel Control"          # <- user branding: change me
-APP_SUB = "Arduino FFB Wheel"
-PROFILES_DIR = os.path.join(os.path.dirname(__file__), "profiles")
+HERE = os.path.dirname(os.path.abspath(__file__))
+ASSETS = os.path.join(HERE, "assets")
+PROFILES_DIR = os.path.join(HERE, "profiles")
+APP_ICO = os.path.join(HERE, "app.ico")
+
+# ---- branding (user-replaceable) ----------------------------------------
+BRANDING = {"name": "", "sub": "", "logo": ""}   # empty -> use i18n defaults
+try:
+    with open(os.path.join(HERE, "branding.json"), "r", encoding="utf-8") as _f:
+        BRANDING.update(json.load(_f))
+except Exception:
+    pass
 
 # Desktop-effect bits carried in the effstate byte (firmware 'E' command).
-EFFECT_BITS = [
-    "Constant", "Spring", "Damper", "Friction",
-    "Periodic", "Inertia", "Ramp", "Custom",
-]
+EFFECT_KEYS = ["effect_constant", "effect_spring", "effect_damper",
+               "effect_friction", "effect_periodic", "effect_inertia",
+               "effect_ramp", "effect_custom"]
+
+PWM_KEYS = ["pwm_fast", "pwm_slow", "pwm_dir", "pwm_050100",
+            "pwm_rcm", "pwm_dac_dir", "pwm_dac_plusdir", "pwm_dac_050100"]
+
+_icon_cache: dict[str, QIcon] = {}
+
+
+def icon(name: str) -> QIcon:
+    """Load a Tabler PNG icon from assets/ (cached)."""
+    if name not in _icon_cache:
+        path = os.path.join(ASSETS, f"{name}.png")
+        _icon_cache[name] = QIcon(path) if os.path.exists(path) else QIcon()
+    return _icon_cache[name]
+
+
+def branding_name() -> str:
+    return BRANDING["name"] or i18n.t("app_name")
+
+
+def branding_sub() -> str:
+    return BRANDING["sub"] or i18n.t("app_sub")
 
 
 # ===========================================================================
@@ -82,9 +114,8 @@ class SerialWorker(QObject):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"{APP_NAME} - {APP_SUB}")
-        self.setMinimumSize(1180, 760)
-        self.resize(1280, 820)
+        i18n.load()
+        self._rebuilding = False
 
         self.worker = SerialWorker()
         self.worker.settings_ready.connect(self._on_settings)
@@ -95,11 +126,17 @@ class MainWindow(QMainWindow):
         self.fw: Optional[FirmwareInfo] = None
         self.settings: Optional[WheelSettings] = None
         self._suppress_slider_signals = False
+        self._connected = False
+
+        if os.path.exists(APP_ICO):
+            self.setWindowIcon(QIcon(APP_ICO))
+        self.setWindowTitle(f"{branding_name()} - {branding_sub()}")
 
         self._build_ui()
         self._refresh_ports()
 
-        # polling timers
+        i18n.changed.connect(self._retranslate)
+
         self._poll_timer = QTimer(self)
         self._poll_timer.timeout.connect(self._poll_serial)
         self._poll_timer.start(250)
@@ -122,26 +159,41 @@ class MainWindow(QMainWindow):
 
         self.tabs = QTabWidget()
         body.layout().addWidget(self.tabs, 1)
-        self.tabs.addTab(self._tab_dashboard(), "Dashboard")
-        self.tabs.addTab(self._tab_ffb(), "Force Feedback")
-        self.tabs.addTab(self._tab_calibration(), "Calibration")
-        self.tabs.addTab(self._tab_profiles(), "Profiles")
-        self.tabs.addTab(self._tab_system(), "System")
+        self.tabs.addTab(self._make_tab(self._tab_dashboard(), "tab_dashboard", "tab_dashboard"), i18n.t("tab_dashboard"))
+        self.tabs.addTab(self._make_tab(self._tab_ffb(), "tab_ffb", "tab_ffb"), i18n.t("tab_ffb"))
+        self.tabs.addTab(self._make_tab(self._tab_calibration(), "tab_calibration", "tab_calibration"), i18n.t("tab_calibration"))
+        self.tabs.addTab(self._make_tab(self._tab_profiles(), "tab_profiles", "tab_profiles"), i18n.t("tab_profiles"))
+        self.tabs.addTab(self._make_tab(self._tab_system(), "tab_system", "tab_system"), i18n.t("tab_system"))
+
+    def _make_tab(self, page: QWidget, icon_key: str, obj_name: str) -> QWidget:
+        page.setObjectName(obj_name)
+        ic = icon(icon_key)
+        if not ic.isNull():
+            page.setProperty("icon", icon_key)
+        return page
 
     def _build_topbar(self) -> QWidget:
         bar = QFrame()
         bar.setObjectName("TopBar")
-        bar.setFixedHeight(64)
+        bar.setFixedHeight(68)
         lay = QHBoxLayout(bar)
-        lay.setContentsMargins(18, 0, 18, 0)
-        lay.setSpacing(12)
+        lay.setContentsMargins(16, 0, 16, 0)
+        lay.setSpacing(10)
 
-        # branding block (user can swap the logo / name)
+        # logo + branding
+        logo = QLabel()
+        if BRANDING.get("logo") and os.path.exists(BRANDING["logo"]):
+            logo.setPixmap(QIcon(BRANDING["logo"]).pixmap(34, 34))
+        elif os.path.exists(os.path.join(ASSETS, "logo.png")):
+            logo.setPixmap(QIcon(os.path.join(ASSETS, "logo.png")).pixmap(34, 34))
+        logo.setFixedSize(36, 36)
+        lay.addWidget(logo)
+
         brand = QVBoxLayout()
         brand.setSpacing(0)
-        name = QLabel(APP_NAME)
+        name = QLabel(branding_name())
         name.setObjectName("AppName")
-        sub = QLabel(APP_SUB)
+        sub = QLabel(branding_sub())
         sub.setObjectName("AppSub")
         brand.addWidget(name)
         brand.addWidget(sub)
@@ -149,29 +201,73 @@ class MainWindow(QMainWindow):
         lay.addStretch(1)
 
         # firmware badge
-        self.fwBadge = QLabel("fw: —")
+        self.fwBadge = QLabel(i18n.t("fw_label"))
         self.fwBadge.setObjectName("FwBadge")
         lay.addWidget(self.fwBadge)
 
-        # COM port + connect
-        lay.addWidget(QLabel("Port"))
-        self.portCombo = QComboBox()
-        self.portCombo.setMinimumWidth(120)
-        lay.addWidget(self.portCombo)
-        btn = QToolButton(bar)
-        btn.setText("⟳")
-        btn.setToolTip("Rescan ports")
-        btn.clicked.connect(self._refresh_ports)
-        lay.addWidget(btn)
+        # language selector
+        langLbl = QLabel(i18n.t("language"))
+        langLbl.setObjectName("AppSub")
+        lay.addWidget(langLbl)
+        self.langCombo = QComboBox()
+        self.langCombo.addItem("English", "en")
+        self.langCombo.addItem("Türkçe", "tr")
+        idx = self.langCombo.findData(i18n.get_language())
+        if idx >= 0:
+            self.langCombo.setCurrentIndex(idx)
+        self.langCombo.currentIndexChanged.connect(self._on_language)
+        lay.addWidget(self.langCombo)
 
-        self.connectBtn = QPushButton("Connect")
+        # COM port + connect
+        portLbl = QLabel(i18n.t("port"))
+        portLbl.setObjectName("AppSub")
+        lay.addWidget(portLbl)
+        self.portCombo = QComboBox()
+        self.portCombo.setMinimumWidth(110)
+        lay.addWidget(self.portCombo)
+
+        refresh = QToolButton()
+        refresh.setIcon(icon("refresh"))
+        refresh.setToolTip(i18n.t("rescan_ports"))
+        refresh.clicked.connect(self._refresh_ports)
+        lay.addWidget(refresh)
+
+        self.connectBtn = QPushButton(i18n.t("connect"))
         self.connectBtn.setObjectName("Primary")
+        self.connectBtn.setIcon(icon("connect"))
         self.connectBtn.clicked.connect(self._toggle_connect)
         lay.addWidget(self.connectBtn)
 
-        self.statusPill = StatusPill("Offline", "idle")
+        self.statusPill = StatusPill(i18n.t("offline"), "idle")
         lay.addWidget(self.statusPill)
         return bar
+
+    def _on_language(self, idx: int):
+        if self._rebuilding:
+            return
+        lang = self.langCombo.itemData(idx)
+        if lang:
+            i18n.set_language(lang)
+
+    def _retranslate(self):
+        """Rebuild the whole UI in the (new) language, preserving live state."""
+        self._rebuilding = True
+        self.setWindowTitle(f"{branding_name()} - {branding_sub()}")
+        saved_settings = self.settings
+        saved_fw = self.fw
+        saved_connected = self._connected
+        saved_port = self.portCombo.currentText() if hasattr(self, "portCombo") else ""
+
+        self._build_ui()
+        if saved_port:
+            ix = self.portCombo.findText(saved_port)
+            if ix >= 0:
+                self.portCombo.setCurrentIndex(ix)
+        if saved_settings:
+            self._on_settings(saved_settings)
+        if saved_fw:
+            self.fwBadge.setText(saved_fw.label)
+        self._rebuilding = False
 
     # ---- Dashboard tab -------------------------------------------------
     def _tab_dashboard(self) -> QWidget:
@@ -184,7 +280,7 @@ class MainWindow(QMainWindow):
         left = QFrame(); left.setObjectName("Card")
         ll = QVBoxLayout(left)
         ll.setContentsMargins(16, 16, 16, 16)
-        title = QLabel("Steering"); title.setObjectName("CardTitle")
+        title = QLabel(i18n.t("steering")); title.setObjectName("CardTitle")
         ll.addWidget(title)
         self.wheel = WheelDisplay()
         ll.addWidget(self.wheel, 1)
@@ -201,7 +297,7 @@ class MainWindow(QMainWindow):
         mid = QFrame(); mid.setObjectName("Card")
         ml = QVBoxLayout(mid)
         ml.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Live inputs"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("live_inputs")); t.setObjectName("CardTitle")
         ml.addWidget(t)
 
         axesRow = QHBoxLayout()
@@ -214,7 +310,7 @@ class MainWindow(QMainWindow):
 
         encRow = QHBoxLayout()
         self.encA = EncoderStateDot("A"); self.encB = EncoderStateDot("B")
-        self.encZ = EncoderStateDot("Z / center")
+        self.encZ = EncoderStateDot(i18n.t("enc_z"))
         encRow.addWidget(self.encA); encRow.addWidget(self.encB)
         encRow.addWidget(self.encZ); encRow.addStretch(1)
         ml.addLayout(encRow)
@@ -227,11 +323,11 @@ class MainWindow(QMainWindow):
         right = QFrame(); right.setObjectName("Card")
         rl = QVBoxLayout(right)
         rl.setContentsMargins(16, 16, 16, 16)
-        t2 = QLabel("FFB monitor"); t2.setObjectName("CardTitle")
+        t2 = QLabel(i18n.t("ffb_monitor")); t2.setObjectName("CardTitle")
         rl.addWidget(t2)
         self.monitor = FfbMonitor()
         rl.addWidget(self.monitor, 1)
-        self.hidInfo = QLabel("HID: not connected")
+        self.hidInfo = QLabel(i18n.t("hid_not_connected"))
         self.hidInfo.setObjectName("AppSub")
         rl.addWidget(self.hidInfo)
         lay.addWidget(right, 3)
@@ -248,14 +344,21 @@ class MainWindow(QMainWindow):
         gains = QFrame(); gains.setObjectName("Card")
         gl = QVBoxLayout(gains)
         gl.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Force feedback gains"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("ffb_gains")); t.setObjectName("CardTitle")
         gl.addWidget(t)
         self.sliders = {}
         self.sliderLabels = {}
-        for key, label, unit, lo, hi in FFB_FIELDS:
+        # map field key -> i18n label key
+        label_key = {"rotation": "ffb_rotation", "general": "ffb_general",
+                     "damper": "ffb_damper", "friction": "ffb_friction",
+                     "constant": "ffb_constant", "periodic": "ffb_periodic",
+                     "spring": "ffb_spring", "inertia": "ffb_inertia",
+                     "center": "ffb_center", "stop": "ffb_stop",
+                     "mintorque": "ffb_mintorque", "balance": "ffb_balance"}
+        for key, _label, unit, lo, hi in FFB_FIELDS:
             row = QHBoxLayout()
-            lbl = QLabel(label)
-            lbl.setFixedWidth(130)
+            lbl = QLabel(i18n.t(label_key.get(key, key)))
+            lbl.setFixedWidth(140)
             row.addWidget(lbl)
             s = QSlider(Qt.Horizontal)
             s.setRange(lo, hi)
@@ -277,12 +380,12 @@ class MainWindow(QMainWindow):
         eff = QFrame(); eff.setObjectName("Card")
         el = QVBoxLayout(eff)
         el.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Desktop effects"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("desktop_effects")); t.setObjectName("CardTitle")
         el.addWidget(t)
         self.effectChecks = []
         grid = QGridLayout()
-        for i, name in enumerate(EFFECT_BITS):
-            cb = QCheckBox(name)
+        for i, key in enumerate(EFFECT_KEYS):
+            cb = QCheckBox(i18n.t(key))
             cb.stateChanged.connect(lambda: self._on_effects())
             self.effectChecks.append(cb)
             grid.addWidget(cb, i // 4, i % 4)
@@ -292,13 +395,10 @@ class MainWindow(QMainWindow):
         pwm = QFrame(); pwm.setObjectName("Card")
         pl = QVBoxLayout(pwm)
         pl.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Motor driver (PWM / DAC)"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("motor_driver")); t.setObjectName("CardTitle")
         pl.addWidget(t)
         self.pwmCombo = QComboBox()
-        self.pwmCombo.addItems([
-            "Fast PWM 8kHz (default)", "Slow PWM", "PWM +- direction",
-            "PWM 0-50-100", "RCM", "DAC +- ", "DAC + direction", "DAC 0-50-100",
-        ])
+        self.pwmCombo.addItems([i18n.t(k) for k in PWM_KEYS])
         self.pwmCombo.currentIndexChanged.connect(self._on_pwm)
         pl.addWidget(self.pwmCombo)
         right.addWidget(pwm)
@@ -306,15 +406,15 @@ class MainWindow(QMainWindow):
         act = QFrame(); act.setObjectName("Card")
         al = QVBoxLayout(act)
         al.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Actions"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("actions")); t.setObjectName("CardTitle")
         al.addWidget(t)
-        b1 = QPushButton("Apply all gains"); b1.setObjectName("Primary")
-        b1.clicked.connect(self._apply_gains)
+        b1 = QPushButton(i18n.t("apply_gains")); b1.setObjectName("Primary")
+        b1.setIcon(icon("apply")); b1.clicked.connect(self._apply_gains)
         al.addWidget(b1)
-        b2 = QPushButton("Save to EEPROM")
+        b2 = QPushButton(i18n.t("save_eeprom")); b2.setIcon(icon("eeprom"))
         b2.clicked.connect(self._save_eeprom)
         al.addWidget(b2)
-        b3 = QPushButton("Load defaults")
+        b3 = QPushButton(i18n.t("load_defaults")); b3.setIcon(icon("defaults"))
         b3.clicked.connect(self._load_defaults)
         al.addWidget(b3)
         right.addWidget(act)
@@ -334,34 +434,34 @@ class MainWindow(QMainWindow):
         enc = QFrame(); enc.setObjectName("Card")
         el = QVBoxLayout(enc)
         el.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Rotary encoder"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("rotary_encoder")); t.setObjectName("CardTitle")
         el.addWidget(t)
 
         rotRow = QHBoxLayout()
-        rotRow.addWidget(QLabel("Rotation lock"))
+        rotRow.addWidget(QLabel(i18n.t("rotation_lock")))
         self.rotSpin = QSpinBox()
         self.rotSpin.setRange(30, 1800)
         self.rotSpin.setValue(900)
         rotRow.addWidget(self.rotSpin)
-        dec = QPushButton("−1°"); dec.clicked.connect(lambda: self._bump_rotation(-1))
-        inc = QPushButton("+1°"); inc.clicked.connect(lambda: self._bump_rotation(1))
+        dec = QPushButton(i18n.t("minus_one_deg")); dec.clicked.connect(lambda: self._bump_rotation(-1))
+        inc = QPushButton(i18n.t("plus_one_deg")); inc.clicked.connect(lambda: self._bump_rotation(1))
         rotRow.addWidget(dec); rotRow.addWidget(inc)
         el.addLayout(rotRow)
 
         cprRow = QHBoxLayout()
-        cprRow.addWidget(QLabel("Counts per rev (CPR)"))
+        cprRow.addWidget(QLabel(i18n.t("counts_per_rev")))
         self.cprSpin = QSpinBox()
         self.cprSpin.setRange(4, 600000)
         self.cprSpin.setValue(4096)
         cprRow.addWidget(self.cprSpin)
-        setCpr = QPushButton("Set CPR"); setCpr.clicked.connect(self._set_cpr)
+        setCpr = QPushButton(i18n.t("set_cpr")); setCpr.clicked.connect(self._set_cpr)
         cprRow.addWidget(setCpr)
         el.addLayout(cprRow)
 
-        for label, fn in [("Re-center wheel", self._recenter),
-                          ("Reset Z-index", self._reset_zindex),
-                          ("Calibrate rotary encoder", self._calibrate_encoder)]:
-            b = QPushButton(label); b.clicked.connect(fn)
+        for key, fn in [("recenter", self._recenter),
+                        ("reset_zindex", self._reset_zindex),
+                        ("calibrate_encoder", self._calibrate_encoder)]:
+            b = QPushButton(i18n.t(key)); b.clicked.connect(fn)
             el.addWidget(b)
         el.addStretch(1)
         lay.addWidget(enc, 1)
@@ -370,12 +470,13 @@ class MainWindow(QMainWindow):
         ped = QFrame(); ped.setObjectName("Card")
         pl = QVBoxLayout(ped)
         pl.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Pedals"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("pedals")); t.setObjectName("CardTitle")
         pl.addWidget(t)
         self.pedalAuto = QLabel("")
         self.pedalAuto.setObjectName("AppSub")
         pl.addWidget(self.pedalAuto)
-        b = QPushButton("Recalibrate pedals"); b.clicked.connect(self._recalib_pedals)
+        b = QPushButton(i18n.t("recalib_pedals")); b.setIcon(icon("recenter"))
+        b.clicked.connect(self._recalib_pedals)
         pl.addWidget(b)
         pl.addStretch(1)
         lay.addWidget(ped, 1)
@@ -384,15 +485,15 @@ class MainWindow(QMainWindow):
         sh = QFrame(); sh.setObjectName("Card")
         sl = QVBoxLayout(sh)
         sl.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Shifter / load cell"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("shifter_loadcell")); t.setObjectName("CardTitle")
         sl.addWidget(t)
         self.lcSpin = QSpinBox(); self.lcSpin.setRange(1, 255); self.lcSpin.setValue(1)
-        lcRow = QHBoxLayout(); lcRow.addWidget(QLabel("Brake load cell"))
+        lcRow = QHBoxLayout(); lcRow.addWidget(QLabel(i18n.t("brake_loadcell")))
         lcRow.addWidget(self.lcSpin)
-        b = QPushButton("Set"); b.clicked.connect(self._set_loadcell)
+        b = QPushButton(i18n.t("set")); b.clicked.connect(self._set_loadcell)
         lcRow.addWidget(b)
         sl.addLayout(lcRow)
-        el.addStretch(1)
+        sl.addStretch(1)
         lay.addWidget(sh, 1)
         return page
 
@@ -408,16 +509,17 @@ class MainWindow(QMainWindow):
         prof = QFrame(); prof.setObjectName("Card")
         pl = QVBoxLayout(prof)
         pl.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("PC profiles (64 slots)"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("pc_profiles")); t.setObjectName("CardTitle")
         pl.addWidget(t)
         self.profileCombo = QComboBox()
         for i in range(1, 65):
-            self.profileCombo.addItem(f"Profile {i}")
+            self.profileCombo.addItem(i18n.t("profile_n", i))
         pl.addWidget(self.profileCombo)
         row = QHBoxLayout()
-        save = QPushButton("Save"); save.setObjectName("Primary")
-        save.clicked.connect(self._save_profile)
-        load = QPushButton("Load"); load.clicked.connect(self._load_profile)
+        save = QPushButton(i18n.t("save")); save.setObjectName("Primary")
+        save.setIcon(icon("save")); save.clicked.connect(self._save_profile)
+        load = QPushButton(i18n.t("load")); load.setIcon(icon("save"))
+        load.clicked.connect(self._load_profile)
         row.addWidget(save); row.addWidget(load)
         pl.addLayout(row)
         pl.addStretch(1)
@@ -427,13 +529,16 @@ class MainWindow(QMainWindow):
         dev = QFrame(); dev.setObjectName("Card")
         dl = QVBoxLayout(dev)
         dl.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Wheel memory"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("wheel_memory")); t.setObjectName("CardTitle")
         dl.addWidget(t)
-        b1 = QPushButton("Save all to EEPROM"); b1.clicked.connect(self._save_eeprom)
+        b1 = QPushButton(i18n.t("save_all_eeprom")); b1.setIcon(icon("eeprom"))
+        b1.clicked.connect(self._save_eeprom)
         dl.addWidget(b1)
-        b2 = QPushButton("Read settings from wheel"); b2.clicked.connect(self._poll_serial)
+        b2 = QPushButton(i18n.t("read_settings")); b2.setIcon(icon("refresh"))
+        b2.clicked.connect(self._poll_serial)
         dl.addWidget(b2)
-        b3 = QPushButton("Read firmware version"); b3.clicked.connect(self._read_firmware)
+        b3 = QPushButton(i18n.t("read_firmware")); b3.setIcon(icon("refresh"))
+        b3.clicked.connect(self._read_firmware)
         dl.addWidget(b3)
         dl.addStretch(1)
         page_l.addWidget(dev, 1)
@@ -450,9 +555,9 @@ class MainWindow(QMainWindow):
         info = QFrame(); info.setObjectName("Card")
         il = QVBoxLayout(info)
         il.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Firmware capabilities"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("fw_capabilities")); t.setObjectName("CardTitle")
         il.addWidget(t)
-        self.fwInfoLabel = QLabel("Connect to read firmware options.")
+        self.fwInfoLabel = QLabel(i18n.t("connect_to_read_fw"))
         self.fwInfoLabel.setWordWrap(True)
         self.fwInfoLabel.setObjectName("AppSub")
         il.addWidget(self.fwInfoLabel)
@@ -461,13 +566,13 @@ class MainWindow(QMainWindow):
         serial = QFrame(); serial.setObjectName("Card")
         sl = QVBoxLayout(serial)
         sl.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Serial utilities"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("serial_utilities")); t.setObjectName("CardTitle")
         sl.addWidget(t)
         row = QHBoxLayout()
-        for label, fn in [("Read serial buffer", self._read_buffer),
-                          ("Clear serial buffer", self._clear_buffer),
-                          ("Show device info", self._show_info)]:
-            b = QPushButton(label); b.clicked.connect(fn)
+        for key, fn in [("read_buffer", self._read_buffer),
+                        ("clear_buffer", self._clear_buffer),
+                        ("show_info", self._show_info)]:
+            b = QPushButton(i18n.t(key)); b.clicked.connect(fn)
             row.addWidget(b)
         row.addStretch(1)
         sl.addLayout(row)
@@ -476,44 +581,50 @@ class MainWindow(QMainWindow):
         log = QFrame(); log.setObjectName("Card")
         ll = QVBoxLayout(log)
         ll.setContentsMargins(16, 16, 16, 16)
-        t = QLabel("Activity"); t.setObjectName("CardTitle")
+        t = QLabel(i18n.t("activity")); t.setObjectName("CardTitle")
         ll.addWidget(t)
         self.logBox = QLineEdit()
         self.logBox.setReadOnly(True)
-        self.logBox.setPlaceholderText("Events will appear here…")
+        self.logBox.setPlaceholderText(i18n.t("events_placeholder"))
         ll.addWidget(self.logBox)
         lay.addWidget(log, 1)
         return page
 
     # ---------------------------------------------------------- connections
     def _refresh_ports(self):
+        current = self.portCombo.currentText()
         self.portCombo.clear()
         for p in SerialLink.list_ports():
             self.portCombo.addItem(p)
+        if current:
+            ix = self.portCombo.findText(current)
+            if ix >= 0:
+                self.portCombo.setCurrentIndex(ix)
 
     def _toggle_connect(self):
-        if self.worker.link and self.worker.link.is_open:
+        if self._connected:
             self.worker.disconnect()
             self.hid.close()
-            self.connectBtn.setText("Connect")
-            self.statusPill.set_text("Offline"); self.statusPill.set_kind("idle")
-            self._log("Disconnected.")
+            self._connected = False
+            self.connectBtn.setText(i18n.t("connect"))
+            self.statusPill.set_text(i18n.t("offline")); self.statusPill.set_kind("idle")
+            self._log(i18n.t("log_disconnected"))
             return
         port = self.portCombo.currentText()
         if not port:
-            QMessageBox.warning(self, "No port", "Select a COM port first.")
+            QMessageBox.warning(self, i18n.t("no_port"), i18n.t("select_com_first"))
             return
         if self.worker.connect(port):
-            self.connectBtn.setText("Disconnect")
-            self.statusPill.set_text("Connected"); self.statusPill.set_kind("ok")
-            self._log(f"Connected to {port}.")
+            self._connected = True
+            self.connectBtn.setText(i18n.t("disconnect"))
+            self.statusPill.set_text(i18n.t("connected")); self.statusPill.set_kind("ok")
+            self._log(i18n.t("log_connected_to", port))
             self._read_firmware()
-            # try live HID
             if self.hid.open():
                 self.hid.start()
-                self.hidInfo.setText(f"HID: {self.hid.info.get('product','wheel')}")
+                self.hidInfo.setText(f"HID: {self.hid.info.get('product', 'wheel')}")
         else:
-            self.statusPill.set_text("Error"); self.statusPill.set_kind("bad")
+            self.statusPill.set_text(i18n.t("error")); self.statusPill.set_kind("bad")
 
     def _poll_serial(self):
         self.worker.poll()
@@ -537,15 +648,15 @@ class MainWindow(QMainWindow):
     def _on_firmware(self, fw: FirmwareInfo):
         self.fw = fw
         self.fwBadge.setText(fw.label)
-        lines = [f"Firmware {fw.label}"]
-        for letter, (name, define) in __import__("serial_protocol").FW_OPTIONS.items():
+        lines = [i18n.t("fw_options_header", fw.label)]
+        for letter, (name, _define) in FW_OPTIONS.items():
             if fw.has(letter):
                 lines.append(f"  • {name}")
         self.fwInfoLabel.setText("\n".join(lines))
-        self._log(f"Firmware {fw.label} ({len(fw.options)} options).")
+        self._log(i18n.t("log_fw_read", fw.label, len(fw.options)))
 
     def _on_error(self, msg: str):
-        self._log(f"Error: {msg}")
+        self._log(i18n.t("log_error", msg))
 
     # ---------------------------------------------------------- HID updates
     def _on_hid(self, state: dict):
@@ -555,12 +666,13 @@ class MainWindow(QMainWindow):
             raw = axes.get(name, 0)
             ab.set_value(raw, raw / norm.get(name, 32767))
         if "X" in axes:
-            self.wheel.set_angle(axes["X"] / 32767 * (self.settings.rotation if self.settings else 900))
-            self.angleValue.setText(f"{axes['X'] / 32767 * (self.settings.rotation if self.settings else 900):.1f}")
+            rot = self.settings.rotation if self.settings else 900
+            deg = axes["X"] / 32767 * rot
+            self.wheel.set_angle(deg)
+            self.angleValue.setText(f"{deg:.1f}")
         if state.get("buttons"):
             self.buttons.set_states(state["buttons"])
         hat = state.get("hat", 0)
-        # encoder state dots from Z / hat heuristics
         self.encZ.set_on(hat == 0 or hat == 15)
 
     # ---------------------------------------------------------- FFB actions
@@ -576,7 +688,7 @@ class MainWindow(QMainWindow):
             if key in FFB_SET_LETTER:
                 self.worker.link.set_gain(key, s.value())
         self.worker.link.set_rotation(self.sliders["rotation"].value())
-        self._log("Applied FFB gains.")
+        self._log(i18n.t("log_gains_applied"))
 
     def _on_effects(self):
         if not (self.worker.link and self.worker.link.is_open):
@@ -590,16 +702,15 @@ class MainWindow(QMainWindow):
     def _on_pwm(self, idx: int):
         if not (self.worker.link and self.worker.link.is_open):
             return
-        # map dropdown index -> pwmstate byte (firmware 'W')
         pwm_bytes = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80]
         if idx < len(pwm_bytes):
             self.worker.link.set_pwm(pwm_bytes[idx])
-            self._log(f"PWM mode -> index {idx}.")
+            self._log(i18n.t("log_pwm_mode", idx))
 
     def _save_eeprom(self):
         if self.worker.link and self.worker.link.is_open:
             ok = self.worker.link.save_eeprom()
-            self._log("Saved to EEPROM." if ok else "EEPROM save failed.")
+            self._log(i18n.t("log_eeprom_saved") if ok else i18n.t("log_eeprom_failed"))
 
     def _load_defaults(self):
         if self._suppress_slider_signals:
@@ -614,7 +725,7 @@ class MainWindow(QMainWindow):
                 self.sliders[k].setValue(v)
                 self.sliderLabels[k].setText(str(v))
         self._suppress_slider_signals = False
-        self._log("Loaded default settings (not yet applied).")
+        self._log(i18n.t("log_defaults_loaded"))
 
     # ------------------------------------------------------- calibration
     def _bump_rotation(self, delta: int):
@@ -625,33 +736,33 @@ class MainWindow(QMainWindow):
     def _set_cpr(self):
         if self.worker.link and self.worker.link.is_open:
             ok = self.worker.link.set_cpr(self.cprSpin.value())
-            self._log("CPR set." if ok else "CPR set failed.")
+            self._log(i18n.t("log_cpr_set") if ok else i18n.t("log_cpr_failed"))
 
     def _recenter(self):
         if self.worker.link and self.worker.link.is_open:
             r = self.worker.link.recenter_wheel()
-            self._log(f"Re-center wheel -> {r}")
+            self._log(i18n.t("log_recenter", r))
 
     def _reset_zindex(self):
         if self.worker.link and self.worker.link.is_open:
             ok = self.worker.link.reset_zindex()
-            self._log("Z-index reset." if ok else "No Z-index support.")
+            self._log(i18n.t("log_zindex_reset") if ok else i18n.t("log_zindex_unsupported"))
 
     def _calibrate_encoder(self):
         if self.worker.link and self.worker.link.is_open:
             self.worker.link.command("R", wait_line=False)
-            self._log("Encoder calibration triggered.")
+            self._log(i18n.t("log_encoder_cal"))
 
     def _recalib_pedals(self):
         if self.worker.link and self.worker.link.is_open:
             r = self.worker.link.recalibrate_pedals()
-            self.pedalAuto.setText("Recalibration started." if r else "")
-            self._log("Pedal recalibration.")
+            self.pedalAuto.setText(i18n.t("log_pedal_started") if r else "")
+            self._log(i18n.t("log_pedal_recal"))
 
     def _set_loadcell(self):
         if self.worker.link and self.worker.link.is_open:
             ok = self.worker.link.set_brake_loadcell(self.lcSpin.value())
-            self._log("Load cell set." if ok else "Load cell set failed.")
+            self._log(i18n.t("log_loadcell_set") if ok else i18n.t("log_loadcell_failed"))
 
     # ---------------------------------------------------------- profiles
     def _save_profile(self):
@@ -660,17 +771,17 @@ class MainWindow(QMainWindow):
         data = {k: s.value() for k, s in self.sliders.items()}
         data["effects"] = sum(1 << i for i, c in enumerate(self.effectChecks) if c.isChecked())
         path = os.path.join(PROFILES_DIR, f"profile{idx}.json")
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
-        self._log(f"Saved profile {idx}.")
+        self._log(i18n.t("log_profile_saved", idx))
 
     def _load_profile(self):
         idx = self.profileCombo.currentIndex() + 1
         path = os.path.join(PROFILES_DIR, f"profile{idx}.json")
         if not os.path.exists(path):
-            self._log(f"Profile {idx} not found.")
+            self._log(i18n.t("log_profile_notfound", idx))
             return
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         self._suppress_slider_signals = True
         for k, v in data.items():
@@ -678,7 +789,7 @@ class MainWindow(QMainWindow):
                 self.sliders[k].setValue(int(v))
                 self.sliderLabels[k].setText(str(int(v)))
         self._suppress_slider_signals = False
-        self._log(f"Loaded profile {idx} (not yet applied).")
+        self._log(i18n.t("log_profile_loaded", idx))
 
     # ---------------------------------------------------------- system
     def _read_firmware(self):
@@ -691,20 +802,21 @@ class MainWindow(QMainWindow):
     def _read_buffer(self):
         if self.worker.link and self.worker.link.is_open:
             r = self.worker.link.command("U")
-            self._log(f"Settings: {r[:80]}")
+            self._log(i18n.t("log_settings", r[:80]))
 
     def _clear_buffer(self):
         if self.worker.link and self.worker.link.is_open:
-            self.worker.link._ser.reset_input_buffer() if self.worker.link._ser else None
-            self._log("Serial buffer cleared.")
+            if self.worker.link._ser:
+                self.worker.link._ser.reset_input_buffer()
+            self._log(i18n.t("log_buffer_cleared"))
 
     def _show_info(self):
-        info = [f"App: {APP_NAME} / {APP_SUB}"]
+        info = [i18n.t("log_app_info", branding_name(), branding_sub())]
         if self.fw:
-            info.append(f"Firmware: {self.fw.label}")
+            info.append(i18n.t("log_fw_info", self.fw.label))
         if self.settings:
-            info.append(f"Rotation: {self.settings.rotation}°  CPR: {self.settings.cpr}")
-        info.append(f"Port: {self.portCombo.currentText() or '—'}")
+            info.append(i18n.t("log_rot_cpr", self.settings.rotation, self.settings.cpr))
+        info.append(i18n.t("log_port_info", self.portCombo.currentText() or "—"))
         self._log("\n".join(info))
 
     def _log(self, msg: str):
@@ -716,6 +828,8 @@ class MainWindow(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setStyleSheet(theme.QSS)
+    if os.path.exists(APP_ICO):
+        app.setWindowIcon(QIcon(APP_ICO))
     win = MainWindow()
     win.show()
     sys.exit(app.exec())
